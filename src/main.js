@@ -1,7 +1,7 @@
 // Punto de entrada: crea el renderer, carga assets, arma el nivel y corre el bucle.
 import * as THREE from 'three/webgpu';
 import './style.css';
-import { CONFIG } from './config.js';
+import { CONFIG, asset } from './config.js';
 import { cargarAssets } from './nucleo/assets.js';
 import { Entrada } from './nucleo/entrada.js';
 import { iniciarAudio, sfx } from './nucleo/audio.js';
@@ -12,13 +12,21 @@ import { CampoDeFlujo } from './mundo/navegacion.js';
 import { Jugador } from './entidades/jugador.js';
 import { Enemigo, separarEnemigos } from './entidades/enemigo.js';
 import { Proyectiles } from './entidades/proyectiles.js';
+import { Explosiones } from './entidades/explosiones.js';
+import { Objetos } from './entidades/objetos.js';
+import { ARMAS, ORDEN } from './armas/definiciones.js';
+import { Inventario } from './armas/inventario.js';
+import { colocarBoca } from './armas/arma.js';
 import { Blaster } from './armas/blaster.js';
+import { Escopeta } from './armas/escopeta.js';
+import { Laser } from './armas/laser.js';
+import { Lanzacohetes } from './armas/lanzacohetes.js';
+import { Espada } from './armas/espada.js';
 import { Hud } from './ui/hud.js';
+import { Menu } from './ui/menu.js';
+import { crearCamaraMenu } from './ui/camaraMenu.js';
+import { iniciarMultijugador } from './red/multijugador.js';
 import estacion from './mundo/mapas/estacion.js';
-
-const CONTROLES = `
-  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> moverse &nbsp; <kbd>Shift</kbd> correr<br>
-  <kbd>Ratón</kbd> mirar &nbsp; <kbd>Click</kbd> disparar &nbsp; <kbd>Esc</kbd> pausa`;
 
 async function iniciar() {
   const renderer = new THREE.WebGPURenderer({ antialias: false });
@@ -37,13 +45,29 @@ async function iniciar() {
   crearAmbiente(escena, assets, nivel);
   construirNivel(nivel, assets, escena);
 
-  const hud = new Hud(assets.armas.blaster);
+  const hud = new Hud(ORDEN.map((id) => ({ id, ...ARMAS[id] })), assets.iconos);
   const entrada = new Entrada();
   const jugador = new Jugador(camara, renderer.domElement, nivel);
   const flujo = new CampoDeFlujo(nivel);
   const proyectiles = new Proyectiles(escena, assets);
-  const blaster = new Blaster(camara);
+  const explosiones = new Explosiones(escena, assets.sprites.explosion);
+  const objetos = new Objetos(nivel.objetos, assets.sprites.objetos, escena);
   const enemigos = nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, escena));
+
+  // Armas: una instancia de cada una; el inventario decide cuáles tienes
+  const armas = {
+    blaster: new Blaster('blaster', ARMAS.blaster, camara),
+    escopeta: new Escopeta('escopeta', ARMAS.escopeta, camara),
+    laser: new Laser('laser', ARMAS.laser, camara, assets.sprites.rayoLaser, assets.sprites.chispa),
+    lanzacohetes: new Lanzacohetes('lanzacohetes', ARMAS.lanzacohetes, camara),
+    espada: new Espada('espada', ARMAS.espada, camara),
+  };
+  escena.add(...armas.laser.mallas, ...armas.blaster.mallas); // rayos
+  const inventario = new Inventario(armas, camara);
+  let armaEnPantalla = null;
+
+  // null si la URL no trae ?sala= (juego de un jugador)
+  const red = iniciarMultijugador({ escena, camara, jugador });
 
   // estado: 'menu' | 'jugando' | 'pausa' | 'muerto' | 'victoria'
   let estado = 'menu';
@@ -51,7 +75,10 @@ async function iniciar() {
 
   // Todo lo que los sistemas necesitan unos de otros
   const ctx = {
-    nivel, jugador, camara, flujo, proyectiles, enemigos, sfx, hud,
+    nivel, jugador, camara, flujo, proyectiles, explosiones, enemigos, sfx, hud, inventario,
+    luzArma: inventario.luz,
+    /** Lo llama cada arma al disparar: (id, { origen, direccion, ... }). Para el multijugador. */
+    alDisparar: null,
     hacerRuido(pos, radio) {
       for (const e of enemigos) if (e.vivo && e.pos.distanceTo(pos) < radio) e.despertar(ctx);
     },
@@ -67,49 +94,72 @@ async function iniciar() {
     estado = final;
     jugador.controles.unlock();
     if (final === 'victoria') {
-      hud.mostrarPantalla('SECTOR DESPEJADO', `${estacion.nombre} está a salvo.`, 'Click para jugar otra vez');
+      hud.mostrarPantalla('SECTOR DESPEJADO', `${estacion.nombre} está a salvo.`, 'Click para volver al menú');
     } else {
-      hud.mostrarPantalla('HAS MUERTO', `Quedaban ${vivos()} hostiles a bordo.`, 'Click para reintentar');
+      hud.mostrarPantalla('HAS MUERTO', `Quedaban ${vivos()} hostiles a bordo.`, 'Click para volver al menú');
     }
   }
 
   // ---------- Pantallas y bloqueo del ratón ----------
-  hud.mostrarPantalla('DONGAS', `${estacion.nombre}<br><br>${CONTROLES}`, 'Click para jugar');
-  hud.alClickPantalla(() => {
-    if (estado === 'muerto' || estado === 'victoria') return location.reload();
-    iniciarAudio();
-    jugador.controles.lock();
+  // Volver al menú recarga la página: así la partida siguiente empieza limpia
+  const volverAlMenu = () => location.assign(location.pathname);
+  const menu = new Menu({
+    lugar: estacion.nombre,
+    jugar() {
+      iniciarAudio();
+      jugador.controles.lock(); // el juego empieza al recibir 'lock'
+    },
+    salir: volverAlMenu,
+    multijugador: (datos) => location.assign(`?${new URLSearchParams(datos)}`),
   });
-  jugador.controles.addEventListener('lock', () => {
+  const vistaMenu = crearCamaraMenu({ posicion: { x: 5, y: 1.1, z: 3.3 }, mira: { x: -0.5, y: 1.35, z: 6.2 } });
+  menu.mostrar('principal');
+  hud.alClickPantalla(volverAlMenu); // pantallas de muerte y victoria
+  function empezar() {
     estado = 'jugando';
-    hud.ocultarPantalla();
+    menu.ocultar();
     hud.juegoActivo = true;
+  }
+  jugador.controles.addEventListener('lock', empezar);
+  // Chrome exige esperar ~1 s tras Esc antes de volver a capturar el ratón
+  document.addEventListener('pointerlockerror', () => {
+    menu.aviso('El navegador no dejó capturar el ratón. Espera un segundo e inténtalo otra vez.');
   });
   jugador.controles.addEventListener('unlock', () => {
     hud.juegoActivo = false;
-    entrada.disparando = false;
+    entrada.soltarGatillos();
     if (estado !== 'jugando') return;
     estado = 'pausa';
-    hud.mostrarPantalla('PAUSA', CONTROLES, 'Click para continuar');
+    menu.mostrar('pausa');
   });
 
-  addEventListener('resize', () => {
-    camara.aspect = innerWidth / innerHeight;
-    camara.updateProjectionMatrix();
+  function ajustarTamano() {
+    for (const c of [camara, vistaMenu.camara]) {
+      c.aspect = innerWidth / innerHeight;
+      c.updateProjectionMatrix();
+    }
     renderer.setSize(innerWidth, innerHeight);
-  });
+    bocaPendiente = true;
+  }
+  // El arma va pegada al borde derecho: su punta (y de ahí los rayos) depende del
+  // ancho. Se mide cuando el HUD ya está en pantalla (en el menú no tiene tamaño).
+  let bocaPendiente = true;
+  function medirBoca() {
+    const punta = hud.puntaArma();
+    if (!punta) return;
+    colocarBoca(camara, punta.x, punta.y, innerWidth, innerHeight);
+    bocaPendiente = false;
+  }
+  addEventListener('resize', ajustarTamano);
+  ajustarTamano();
 
   // Solo en `npm run dev`: acceso desde la consola para depurar (window.juego)
   if (import.meta.env.DEV) {
     window.juego = {
-      ctx, entrada, blaster, THREE,
+      ctx, entrada, armas, inventario, THREE, red,
       get estado() { return estado; },
       /** Juega sin bloquear el ratón (útil para pruebas automáticas). */
-      jugarSinRaton() {
-        estado = 'jugando';
-        hud.ocultarPantalla();
-        hud.juegoActivo = true;
-      },
+      jugarSinRaton: empezar,
     };
   }
 
@@ -120,28 +170,46 @@ async function iniciar() {
     anterior = t;
 
     if (estado === 'jugando') {
-      jugador.actualizar(dt, entrada, nivel);
+      jugador.actualizar(dt, entrada, nivel, sfx);
       flujo.actualizar(jugador.pos.x, jugador.pos.z);
-      blaster.actualizar(dt, entrada, ctx);
+      inventario.actualizar(dt, entrada, ctx);
       for (const e of enemigos) e.actualizar(dt, ctx);
       separarEnemigos(enemigos, nivel);
       proyectiles.actualizar(dt, ctx);
+      objetos.actualizar(dt, ctx);
+    } else if (inventario.arma.activo) {
+      inventario.arma.alGuardar(ctx); // en pausa, apaga el rayo láser
     }
+    explosiones.actualizar(dt, camara);
 
-    for (const e of enemigos) e.sprite.mirarA(camara);
+    red?.actualizar(dt); // también en pausa: los demás siguen jugando
+    // en el menú se ve la estación desde otra cámara
+    const vista = estado === 'menu' ? vistaMenu.camara : camara;
+    if (estado === 'menu') vistaMenu.actualizar(t / 1000);
+    for (const e of enemigos) e.sprite.mirarA(vista);
 
+    // el HUD cambia de hoja cuando el inventario cambia de arma (con el arma abajo)
+    if (armaEnPantalla !== inventario.actual) {
+      armaEnPantalla = inventario.actual;
+      hud.cambiarArma(asset(ARMAS[armaEnPantalla].hoja), ARMAS[armaEnPantalla].cuadros);
+    }
+    const arma = inventario.arma;
+    if (bocaPendiente) medirBoca();
     hud.actualizar(dt, {
       vida: jugador.vida,
-      energia: blaster.porcentaje,
+      municion: inventario.lecturaMunicion,
+      ranuras: { actual: inventario.pendiente ?? inventario.actual, tiene: inventario.tiene },
       enemigos: vivos(),
       arma: {
-        cuadro: blaster.fogonazo > 0 ? 1 : 0,
+        cuadro: arma.cuadro,
         bobX: Math.sin(jugador.fase) * 14 * jugador.balanceo,
-        bobY: Math.abs(Math.cos(jugador.fase)) * 10 * jugador.balanceo + (blaster.fogonazo > 0 ? 8 : 0),
+        bobY: Math.abs(Math.cos(jugador.fase)) * 10 * jugador.balanceo + arma.retroceso
+          + inventario.desplazamiento * 450,
       },
     });
 
-    renderer.render(escena, camara);
+    renderer.render(escena, vista);
+    entrada.finDeFrame();
   });
 }
 

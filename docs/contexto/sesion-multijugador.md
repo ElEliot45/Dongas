@@ -1,0 +1,119 @@
+# Contexto: multijugador, menú, salto y ataques especiales
+
+Notas para continuar en otra sesión. Fecha: 2026-12-22. El resto del juego (armas base,
+enemigos, mapa, sprites) lo hizo otra sesión en paralelo y tiene sus propias notas.
+
+## Estado
+
+| Parte | Estado |
+|---|---|
+| Multijugador | **En pausa.** La base funciona en local; apagado en el menú |
+| Menú principal y pausa | Terminado |
+| Salto | Terminado |
+| Ataques especiales (click derecho) | Terminado |
+
+## Cómo trabajar con el usuario
+
+- Responder en español.
+- Quiere aprender: por defecto, explicar concepto → matemática con números → dónde va → código.
+- Para el multijugador, el menú, el salto y los especiales pidió que el código lo escribiera
+  Claude y que luego se le explicara.
+
+## 1. Multijugador (en pausa)
+
+**Qué hay:** servidor Node con WebSocket (`ws`), salas de hasta 4 jugadores con código de 5
+caracteres, movimiento validado en el servidor e interpolación de los demás jugadores.
+Explicación completa: `docs/guia-multiplayer.md`.
+
+**Qué no se comparte todavía:** enemigos, disparos, daño, objetos y puntos. Los modos `coop` y
+`duelo` se comportan igual. Los demás jugadores se ven como cápsulas de color.
+
+| Archivo | Función |
+|---|---|
+| `servidor/index.js` | HTTP + WebSocket + lista de salas (puerto 8787 o `PORT`) |
+| `servidor/sala.js` | Una partida: valida posiciones y reparte la foto 20 veces por segundo |
+| `src/red/protocolo.js` | Mensajes y constantes que comparten ambos lados |
+| `src/red/conexion.js` | WebSocket del navegador |
+| `src/red/interpolacion.js` | Matemática pura (posición y ángulo) |
+| `src/red/jugadoresRemotos.js` | Dibuja a los demás, 100 ms en el pasado |
+| `src/red/multijugador.js` | Lo único que conoce `main.js`; se activa con `?sala=` en la URL |
+
+**Decisiones del usuario**
+- Habrá cooperativo y todos contra todos; primero la base común.
+- Por internet desde el inicio.
+- Pausar el multijugador para hacer antes el menú.
+
+**Decisiones técnicas**
+- Cada cliente calcula su movimiento y el servidor lo valida con una reserva de distancia, para no
+  acusar por error cuando los mensajes llegan en ráfagas. La velocidad permitida incluye la
+  embestida de la espada.
+- Daño, vida, enemigos y puntos los decidirá el servidor. Los clientes enviarán intenciones
+  ("disparé hacia allá"), no resultados.
+- El servidor importa `src/config.js`, `src/mundo/nivel.js`, `src/mundo/mapas/estacion.js` y
+  `src/armas/definiciones.js`: **deben seguir sin Three.js ni DOM**.
+
+**Pendiente, en este orden**
+1. **Migrar a Cloudflare Workers + Durable Objects.** Un solo Worker sirve `dist/` y cada sala es
+   un Durable Object. Cloudflare Pages solo no basta: no puede definir Durable Objects. Se
+   reescribe `servidor/index.js`; `sala.js` y `src/red/` cambian poco, pero el código de sala debe
+   ir en la URL de conexión para elegir el objeto. Probar en local con `wrangler`; publicar solo si
+   el usuario lo pide. Volver a comprobar los límites del plan gratis.
+   *Esta migración se recomendó y quedó anotada para después; no está empezada.*
+2. Activar el panel del menú: `multijugador: true` en `src/config.js`.
+3. Enemigos compartidos: separar lógica y dibujo en `src/entidades/enemigo.js` (hoy crea su sprite
+   en el constructor), correr la IA en el servidor y elegir objetivo entre varios jugadores (hoy usa
+   un único `ctx.jugador`).
+4. Compartir disparos con el gancho `ctx.alDisparar(id, datos)`, que ya llaman todas las armas. Los
+   especiales añaden `especial: true`.
+5. Todos contra todos: puntos de aparición, marcador y compensación de latencia (se puede reutilizar
+   `muestrear()` de `interpolacion.js`).
+
+## 2. Menú
+
+- `src/ui/menu.js` (paneles y navegación), `menu.css`, `titulo.js` (letras en pixel art) y
+  `camaraMenu.js` (cámara del fondo, independiente de la del jugador).
+- El menú solo avisa qué se eligió; `main.js` decide qué hacer. `empezar()` inicia o reanuda.
+- Volver al menú recarga la página: así la partida siguiente empieza limpia.
+- El panel multijugador (crear sala, unirse) ya está hecho, oculto tras `CONFIG.multijugador`.
+
+## 3. Salto
+
+- `moverVertical()` en `src/entidades/jugador.js`; ajustes `alturaSalto` y `margenSalto` en
+  `src/config.js`.
+- Sube 0.7, a propósito: no alcanza desde el suelo la pasarela (1.25). Con el escalón de 0.25, una
+  plataforma de hasta 0.95 se alcanza saltando.
+- `nivel.techo()` evita que la cabeza atraviese la pasarela.
+- `jugador.pies` es la altura real; `jugador.suelo`, el suelo que tiene debajo; `enSuelo`, si pisa.
+
+## 4. Ataques especiales
+
+- Datos en `ARMAS[id].especial` (`src/armas/definiciones.js`); el código, en el archivo de cada arma.
+- La clase base (`arma.js`) gestiona munición, espera y aviso; cada arma implementa `especial(ctx)`.
+  El láser es la excepción: carga y dispara en `actualizarEspecial()`.
+- `ocupada` impide cambiar de arma mientras el láser carga o dispara, o durante la embestida.
+- `src/armas/haz.js` dibuja los rayos: una cinta más halos redondos, porque una cinta sola se ve
+  plana al mirarla casi de frente.
+- `explosiones.js`: `daniar()` es solo el daño y `llamarada()` solo la animación pegada a la cámara.
+
+## Cómo probar
+
+```bash
+npm install
+npm run dev         # juego en http://localhost:5173
+npm run servidor    # en otra terminal; solo para el multijugador
+npm run prueba:red  # prueba automática, con el servidor encendido
+npm run build
+```
+
+- Multijugador: abrir `http://localhost:5173/?sala=crear&modo=coop` y luego la URL resultante en
+  **otra ventana** (una pestaña oculta se congela).
+- En desarrollo, la consola tiene `window.juego`: `juego.jugarSinRaton()` empieza sin capturar el
+  ratón y `juego.ctx.inventario.darTodo()` da todas las armas.
+
+## Sin comprobar
+
+- Dos personas jugando a la vez y conexión por internet: solo se probó con jugadores simulados.
+- Captura real del ratón al pulsar "Jugar": el navegador automatizado no la permite.
+- Cómo suenan los efectos nuevos (salto y especiales): nadie los ha valorado aún.
+- Una vez el juego bajó a 1 cuadro por segundo durante unos segundos en una prueba automatizada. Al
+  recargar volvió a 60 y no se encontró la causa.

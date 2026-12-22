@@ -29,17 +29,37 @@ canvas {
   pointer-events: none;
 }
 
-/* ---------- Arma ---------- */
+/* ---------- Arma ----------
+   Entra por la esquina inferior derecha: el cuadro va pegado al borde derecho
+   (un poco por fuera, para que el balanceo no deje ver su orilla). La boca de
+   los rayos se calcula desde aquí (hud.puntaArma → colocarBoca). */
 #hud .arma {
   position: absolute;
-  left: 50%;
+  right: -16px;
   bottom: calc(var(--alto-barra) - 4px);
-  width: calc(128px * var(--escala));
-  height: calc(96px * var(--escala));
+  width: calc(240px * var(--escala));
+  height: calc(144px * var(--escala));
   background-size: 200% 100%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  transform: translateX(-50%);
+}
+
+/* ---------- Aviso (objeto recogido) ---------- */
+#hud .aviso {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  translate: -50% 0;
+  font-size: 22px;
+  letter-spacing: 3px;
+  color: var(--naranja);
+  text-shadow: 0 0 10px rgba(255, 154, 60, 0.6), 0 2px 0 #000;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+#hud .aviso.visible {
+  opacity: 1;
 }
 
 /* ---------- Mira ---------- */
@@ -106,10 +126,56 @@ canvas {
   animation: parpadeo 0.6s steps(2) infinite;
 }
 
-#hud .energia {
+#hud .municion {
   flex: 1;
-  max-width: 360px;
+  max-width: 300px;
   align-items: center;
+}
+
+#hud [hidden] {
+  display: none !important;
+}
+
+/* ---------- Ranuras de armas ---------- */
+#hud .ranuras {
+  display: flex;
+  gap: 6px;
+}
+
+#hud .ranura {
+  position: relative;
+  width: 44px;
+  height: 40px;
+  border: 2px solid #2a3246;
+  background: #070a12;
+  opacity: 0.25;
+}
+
+#hud .ranura.tiene {
+  opacity: 0.75;
+}
+
+#hud .ranura.actual {
+  opacity: 1;
+  border-color: var(--cian);
+  box-shadow: 0 0 10px rgba(95, 212, 255, 0.5);
+}
+
+#hud .ranura .icono {
+  position: absolute;
+  inset: 4px 6px;
+  background-size: 800% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+
+#hud .ranura .tecla {
+  position: absolute;
+  top: -2px;
+  left: 2px;
+  font-size: 10px;
+  color: #8796b0;
+  z-index: 1;
 }
 
 #hud .medidor {

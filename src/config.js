@@ -1,7 +1,10 @@
 // Ajustes globales del juego. Cambia valores aquí en vez de buscar números sueltos.
 export const CONFIG = {
+  // Activa la opción "Multijugador" del menú (en pausa: falta el servidor definitivo)
+  multijugador: false,
+
   // Mundo (1 unidad = 1 casilla del mapa)
-  alturaPared: 2.5,
+  alturaPared: 3.5, // techos altos: hay plataformas y balcones a distintas alturas
   alturaPaso: 0.25, // desnivel máximo que se sube sin saltar (escalones)
   gravedad: 14,
 
@@ -12,9 +15,12 @@ export const CONFIG = {
 
   jugador: {
     alturaOjos: 0.6,
+    alturaCuerpo: 0.85, // hasta la coronilla: decide con qué techos chocas
     radio: 0.22,
     velocidad: 3.2,
     velocidadCorrer: 5.2,
+    alturaSalto: 0.7,   // no alcanza la pasarela (1.25): para subir hace falta la escalera
+    margenSalto: 0.12,  // segundos de tolerancia al pulsar un poco antes o después
     vida: 100,
   },
 

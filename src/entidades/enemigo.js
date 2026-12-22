@@ -28,6 +28,8 @@ export class Enemigo {
     this.anim = Math.random() * 10;
     this.destello = 0;
     this.lado = Math.random() < 0.5 ? 1 : -1; // hacia dónde esquiva (centinela)
+    this.rafaga = null;      // { quedan, t }: tiros pendientes de una ráfaga
+    this.colocado = false;   // la primera vez se pone a la altura de su plataforma
 
     const t = this.tipo;
     this.sprite = new Billboard(assets.sprites[t.textura], { cuadros: 5, ancho: t.tamano, alto: t.tamano });
@@ -59,10 +61,15 @@ export class Enemigo {
     return Math.hypot(jugador.pos.x - this.pos.x, jugador.pos.z - this.pos.z);
   }
 
-  herir(danio, ctx) {
+  /**
+   * @param op.continuo  daño que llega cada frame (láser): no reinicia el
+   *   destello ni tira el dado de dolor en cada llamada, si no el enemigo
+   *   quedaría aturdido para siempre.
+   */
+  herir(danio, ctx, { continuo = false } = {}) {
     if (!this.vivo) return;
     this.vida -= danio;
-    this.destello = 0.1;
+    if (!continuo || this.destello <= 0) this.destello = 0.1;
     this.despertar(ctx);
     if (this.vida <= 0) {
       this.estado = 'muerto';
@@ -72,9 +79,12 @@ export class Enemigo {
       ctx.alMorirEnemigo(this);
       return;
     }
-    if (this.estado !== 'atacando' && Math.random() < this.tipo.probDolor) {
+    // con daño continuo, la probabilidad se reparte en el tiempo (≈ una tirada por cada 10 de daño)
+    const prob = continuo ? this.tipo.probDolor * Math.min(1, danio / 10) : this.tipo.probDolor;
+    if (this.estado !== 'atacando' && this.estado !== 'dolor' && Math.random() < prob) {
       this.estado = 'dolor';
       this.temporizador = 0.25;
+      this.rafaga = null; // el dolor interrumpe la ráfaga
     }
   }
 
@@ -101,6 +111,7 @@ export class Enemigo {
       this.ve = dist < 22 && nivel.lineaDeVision(this.pos.x, this.pos.z, jugador.pos.x, jugador.pos.z);
     }
     this.recarga -= dt;
+    this.seguirRafaga(dt, ctx, dist);
 
     switch (this.estado) {
       case 'dormido':
@@ -127,7 +138,8 @@ export class Enemigo {
       case 'persiguiendo':
         if (this.puedeAtacar(jugador, dist)) {
           this.estado = 'atacando';
-          this.temporizador = t.ataque.preparacion + 0.2;
+          // la ráfaga necesita más tiempo en la pose de ataque
+          this.temporizador = t.ataque.preparacion + 0.2 + (t.ataque.disparos ?? 1) * (t.ataque.intervalo ?? 0);
           this.yaAtaco = false;
           this.recarga = azarEntre(t.ataque.recarga);
         } else {
@@ -155,26 +167,63 @@ export class Enemigo {
       if (dist < a.alcance + 0.35 && Math.abs(jugador.suelo - this.suelo) < 0.6) jugador.herir(a.danio, ctx);
       return;
     }
+    if (a.tipo === 'rafaga') {
+      this.rafaga = { quedan: a.disparos, t: 0 }; // los tiros salen en seguirRafaga()
+      return;
+    }
+    if (a.tipo === 'cohete') {
+      // apunta a los pies: aunque falle por poco, la explosión alcanza
+      this.dispararA(ctx, 0.25, 0.3, {
+        tipo: 'cohete',
+        explosion: { radio: a.radioExplosion, danio: a.danio, autodanio: 1 },
+      });
+      ctx.sfx.coheteEnemigo(atenuar(dist));
+      return;
+    }
     // disparo: hacia el pecho del jugador, con algo de imprecisión
-    const desde = new THREE.Vector3(this.pos.x, this.centroY, this.pos.z);
+    this.dispararA(ctx, 0.45, 0.4);
+    ctx.sfx.disparoEnemigo(atenuar(dist));
+  }
+
+  /** Lanza un proyectil hacia el jugador (a `alturaObjetivo` sobre sus pies). */
+  dispararA(ctx, alturaObjetivo, imprecision, extra = {}) {
+    const { jugador } = ctx;
+    const a = this.tipo.ataque;
+    const desde = new THREE.Vector3(this.pos.x, this.pos.y + (this.tipo.alturaArma ?? this.centroY - this.pos.y), this.pos.z);
     const hacia = new THREE.Vector3(
-      jugador.pos.x + (Math.random() - 0.5) * 0.4,
-      jugador.pies + 0.45,
-      jugador.pos.z + (Math.random() - 0.5) * 0.4,
+      jugador.pos.x + (Math.random() - 0.5) * imprecision,
+      jugador.pies + alturaObjetivo + (Math.random() - 0.5) * imprecision * 0.5,
+      jugador.pos.z + (Math.random() - 0.5) * imprecision,
     );
+    const direccion = hacia.sub(desde).normalize();
+    desde.addScaledVector(direccion, this.tipo.radio + 0.1); // que no nazca dentro de él
     ctx.proyectiles.disparar({
       desde,
-      direccion: hacia.sub(desde).normalize(),
+      direccion,
       velocidad: a.velocidadProyectil,
       danio: a.danio,
       delJugador: false,
+      ...extra,
     });
-    ctx.sfx.disparoEnemigo(atenuar(dist));
+  }
+
+  /** Dispara los tiros pendientes de una ráfaga, separados por `intervalo`. */
+  seguirRafaga(dt, ctx, dist) {
+    if (!this.rafaga) return;
+    this.rafaga.t -= dt;
+    if (this.rafaga.t > 0) return;
+    const a = this.tipo.ataque;
+    this.dispararA(ctx, 0.45, a.dispersion, { tipo: 'bala' });
+    ctx.sfx.rafaga(atenuar(dist));
+    this.rafaga.quedan--;
+    this.rafaga.t = a.intervalo;
+    if (this.rafaga.quedan <= 0) this.rafaga = null;
   }
 
   moverse(dt, ctx, dist) {
     const { jugador, nivel, flujo } = ctx;
     const t = this.tipo;
+    if (t.apostado) return this.moverApostado(dt, ctx);
     const mismaAltura = t.vuela || Math.abs(jugador.suelo - this.suelo) < 0.3;
 
     // ¿hacia dónde? directo si lo ve, si no siguiendo el campo de flujo
@@ -216,8 +265,41 @@ export class Enemigo {
     else this.sprite.cuadro(Math.floor(this.anim * 6) % 2 ? CUADRO.moverB : CUADRO.moverA);
   }
 
+  /**
+   * Enemigo apostado (legionario, trasgo): no persigue. Si te ve, se mueve de
+   * lado para esquivar, pero nunca baja de su plataforma.
+   */
+  moverApostado(dt, ctx) {
+    const { jugador, nivel } = ctx;
+    const t = this.tipo;
+    if (!this.ve) {
+      this.sprite.cuadro(CUADRO.moverA);
+      return;
+    }
+    let dx = jugador.pos.x - this.pos.x, dz = jugador.pos.z - this.pos.z;
+    const l = Math.hypot(dx, dz) || 1;
+    [dx, dz] = [(-dz / l) * this.lado, (dx / l) * this.lado]; // perpendicular: de lado
+    const paso = t.velocidad * 0.5 * dt;
+    const antes = this.pos.clone();
+    nivel.mover(this.pos, dx * paso, dz * paso, t.radio, this.suelo);
+    // ¿quedaría alguna esquina sobre un desnivel hacia abajo? entonces no se mueve
+    const r = t.radio;
+    const borde = [[-r, -r], [r, -r], [-r, r], [r, r]].some(([ox, oz]) =>
+      nivel.altura(this.pos.x + ox, this.pos.z + oz, this.suelo) < this.suelo - 0.05);
+    if (borde || this.pos.distanceTo(antes) < paso * 0.2) {
+      this.pos.copy(antes);
+      this.lado *= -1;
+    }
+    this.sprite.cuadro(Math.floor(this.anim * 4) % 2 ? CUADRO.moverB : CUADRO.moverA);
+  }
+
   fisicaVertical(dt, nivel) {
     const t = this.tipo;
+    if (!this.colocado) {
+      // nace a la altura de lo que tenga debajo (plataforma, escalera...)
+      this.colocado = true;
+      if (!t.vuela) this.suelo = this.pos.y = nivel.altura(this.pos.x, this.pos.z, 99);
+    }
     if (t.vuela) {
       this.suelo = nivel.altura(this.pos.x, this.pos.z, 99);
       this.pos.y = Math.max(this.suelo, 0) + t.alturaVuelo + Math.sin(this.anim * 2.5) * 0.06;

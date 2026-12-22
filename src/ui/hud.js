@@ -1,18 +1,38 @@
 // Interfaz en HTML sobre el canvas: arma en primera persona, mira, barra de
-// estado, destello de daño y pantallas (inicio, pausa, muerte, victoria).
+// estado (salud, munición, ranuras de armas, hostiles), avisos, destello de
+// daño y pantallas (inicio, pausa, muerte, victoria).
+const ICONOS = 8; // cuadros de objetos.png
+const PUNTA_ARMA = [38 / 160, 40 / 96]; // punta del cañón dentro del cuadro (unidades de diseño 160x96)
+
+/** background-position para ver el cuadro i de una hoja de N: p = i / (N − 1). */
+const posicionCuadro = (i, n) => `${n > 1 ? (i / (n - 1)) * 100 : 0}% 0`;
+
 export class Hud {
-  constructor(urlArma) {
+  /**
+   * @param ranuras  [{ id, ranura, icono }] en orden de tecla
+   * @param urlIconos  objetos.png
+   */
+  constructor(ranuras, urlIconos) {
     const raiz = document.createElement('div');
     raiz.id = 'hud';
     raiz.innerHTML = `
       <div class="danio"></div>
       <div class="mira"></div>
-      <div class="arma" style="background-image:url('${urlArma}')"></div>
+      <div class="arma"></div>
+      <div class="aviso" data-aviso></div>
       <div class="barra">
         <div class="dato"><span class="etiqueta">SALUD</span><span class="valor" data-vida>100</span></div>
-        <div class="dato energia">
-          <span class="etiqueta">ENERGÍA</span>
-          <div class="medidor"><div class="relleno" data-energia></div></div>
+        <div class="dato municion">
+          <span class="etiqueta" data-etiqueta-municion>ENERGÍA</span>
+          <div class="medidor" data-medidor><div class="relleno" data-energia></div></div>
+          <span class="valor" data-municion hidden>0</span>
+        </div>
+        <div class="ranuras">
+          ${ranuras.map((r) => `
+            <div class="ranura" data-ranura="${r.id}">
+              <span class="tecla">${r.ranura}</span>
+              <div class="icono" style="background-image:url('${urlIconos}');background-position:${posicionCuadro(r.icono, ICONOS)}"></div>
+            </div>`).join('')}
         </div>
         <div class="dato"><span class="etiqueta">HOSTILES</span><span class="valor" data-enemigos>0</span></div>
       </div>
@@ -27,20 +47,42 @@ export class Hud {
     this.el = {
       danio: $('.danio'),
       arma: $('.arma'),
+      aviso: $('[data-aviso]'),
       vida: $('[data-vida]'),
+      etiquetaMunicion: $('[data-etiqueta-municion]'),
+      medidor: $('[data-medidor]'),
       energia: $('[data-energia]'),
+      municion: $('[data-municion]'),
       enemigos: $('[data-enemigos]'),
+      ranuras: Object.fromEntries(ranuras.map((r) => [r.id, raiz.querySelector(`[data-ranura="${r.id}"]`)])),
       pantalla: $('[data-pantalla]'),
       titulo: $('[data-titulo]'),
       texto: $('[data-texto]'),
       accion: $('[data-accion]'),
     };
     this.intensidadDanio = 0;
+    this.tiempoAviso = 0;
+    this.cuadrosArma = 2;
     this.ultimo = {};
 
     const escalar = () => raiz.style.setProperty('--escala', Math.max(2, Math.round(innerHeight / 270)));
     escalar();
     addEventListener('resize', escalar);
+  }
+
+  /**
+   * Punta de las armas en pantalla, en píxeles (sin el balanceo). Todas las
+   * hojas apuntan al mismo punto del cuadro: PUNTA_ARMA, en fracción del cuadro
+   * (ver tools/arsenal.mjs). Lee el tamaño ya maquetado, así que la escala del
+   * HUD debe estar al día (este listener de resize va antes que el de main.js).
+   */
+  puntaArma() {
+    const a = this.el.arma;
+    if (!a.offsetWidth) return null;
+    return {
+      x: a.offsetLeft + PUNTA_ARMA[0] * a.offsetWidth,
+      y: a.offsetTop + PUNTA_ARMA[1] * a.offsetHeight,
+    };
   }
 
   /** Solo toca el DOM si el valor cambió. */
@@ -50,22 +92,64 @@ export class Hud {
     aplicar(valor);
   }
 
-  actualizar(dt, { vida, energia, enemigos, arma }) {
+  /** Cambia la hoja del arma en pantalla. */
+  cambiarArma(url, cuadros) {
+    this.cuadrosArma = cuadros;
+    this.el.arma.style.backgroundImage = `url('${url}')`;
+    this.el.arma.style.backgroundSize = `${cuadros * 100}% 100%`;
+    this.ultimo.arma = null; // fuerza a redibujar
+  }
+
+  /**
+   * @param estado.municion  { tipo: 'barra' | 'numero' | 'nada', valor, etiqueta }
+   * @param estado.ranuras   { actual, tiene: Set }
+   */
+  actualizar(dt, { vida, municion, ranuras, enemigos, arma }) {
     this.poner('vida', Math.ceil(vida), (v) => {
       this.el.vida.textContent = v;
       this.el.vida.classList.toggle('critico', v <= 25);
     });
-    this.poner('energia', Math.round(energia * 100), (v) => (this.el.energia.style.width = `${v}%`));
+
+    this.poner('etiquetaMunicion', municion.etiqueta, (v) => (this.el.etiquetaMunicion.textContent = v));
+    this.poner('tipoMunicion', municion.tipo, (v) => {
+      this.el.medidor.hidden = v !== 'barra';
+      this.el.municion.hidden = v !== 'numero';
+    });
+    if (municion.tipo === 'barra') {
+      this.poner('energia', Math.round(municion.valor * 100), (v) => (this.el.energia.style.width = `${v}%`));
+    } else if (municion.tipo === 'numero') {
+      this.poner('municion', municion.valor, (v) => {
+        this.el.municion.textContent = v;
+        this.el.municion.classList.toggle('critico', v === 0);
+      });
+    }
+
+    const clave = `${ranuras.actual}|${[...ranuras.tiene].join(',')}`;
+    this.poner('ranuras', clave, () => {
+      for (const [id, el] of Object.entries(this.el.ranuras)) {
+        el.classList.toggle('actual', id === ranuras.actual);
+        el.classList.toggle('tiene', ranuras.tiene.has(id));
+      }
+    });
     this.poner('enemigos', enemigos, (v) => (this.el.enemigos.textContent = v));
 
     const x = Math.round(arma.bobX), y = Math.round(arma.bobY);
     this.poner('arma', `${arma.cuadro}|${x}|${y}`, () => {
-      this.el.arma.style.backgroundPosition = arma.cuadro ? '100% 0' : '0 0';
-      this.el.arma.style.transform = `translate(calc(-50% + ${x}px), ${y}px)`;
+      this.el.arma.style.backgroundPosition = posicionCuadro(arma.cuadro, this.cuadrosArma);
+      this.el.arma.style.transform = `translate(${x}px, ${y}px)`;
     });
 
     this.intensidadDanio = Math.max(0, this.intensidadDanio - dt * 2.5);
     this.poner('danio', this.intensidadDanio.toFixed(2), (v) => (this.el.danio.style.opacity = v));
+
+    this.tiempoAviso = Math.max(0, this.tiempoAviso - dt);
+    this.poner('avisoVisible', this.tiempoAviso > 0, (v) => this.el.aviso.classList.toggle('visible', v));
+  }
+
+  /** Mensaje breve arriba (p. ej. al recoger un objeto). */
+  aviso(texto) {
+    this.el.aviso.textContent = texto;
+    this.tiempoAviso = 1.8;
   }
 
   recibirDanio() {

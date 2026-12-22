@@ -1,0 +1,18 @@
+// Lo que cliente y servidor deben compartir. Sin DOM ni Three.js: Node también lo importa.
+export const RUTA = '/red';
+export const HZ = 20;                 // estados por segundo
+export const MAX_JUGADORES = 4;
+export const MODOS = ['coop', 'duelo'];
+export const RETRASO_MS = 100;        // cuánto "en el pasado" se dibuja a los demás
+
+export const codificar = (tipo, datos = {}) => JSON.stringify({ t: tipo, ...datos });
+
+/** Devuelve el mensaje como objeto, o null si no es válido. */
+export function decodificar(texto) {
+  try {
+    const m = JSON.parse(texto);
+    return m && typeof m.t === 'string' ? m : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,108 +1,101 @@
-// Blaster de plasma: dispara proyectiles, gasta energía que se recarga sola,
-// fogonazo de luz y autoapuntado vertical (como el Doom original: solo corrige
-// la altura, la puntería horizontal es tuya).
+// Blaster de plasma: dispara proyectiles y gasta energía propia que se recarga sola.
+// Especial: descarga toda la energía en un rayo grueso que atraviesa enemigos.
 import * as THREE from 'three/webgpu';
+import { Arma, BOCA } from './arma.js';
+import { Haz, texturaRayo } from './haz.js';
+import { lanzarRayoPerforante } from './rayo.js';
 
-const AJUSTES = {
-  energiaMax: 100,
-  costo: 5,
-  cadencia: 0.2,         // segundos entre disparos
-  recargaPorSegundo: 14,
-  retrasoRecarga: 0.6,   // segundos sin disparar antes de recargar
-  danio: [9, 14],
-  velocidad: 24,
-  autoapuntado: 0.08,    // radianes de tolerancia horizontal
-  ruido: 14,             // radio en el que despierta enemigos
-};
 
-const dir = new THREE.Vector3();
-
-export class Blaster {
-  constructor(camara) {
-    this.camara = camara;
-    this.energia = AJUSTES.energiaMax;
-    this.enfriamiento = 0;
-    this.sinDisparar = 0;
-    this.fogonazo = 0;
-
-    // una luz fija en la cámara: solo cambia su intensidad (no recompila shaders)
-    this.luz = new THREE.PointLight(0x66ccff, 0, 7, 1.5);
-    this.luz.position.set(0, -0.1, -0.6);
-    camara.add(this.luz);
+export class Blaster extends Arma {
+  constructor(id, def, camara) {
+    super(id, def, camara);
+    this.energia = def.energiaMax;
+    this.haz = new Haz(texturaRayo(0x2090ff), { ancho: 0.6, punta: 0.2, repeticion: 0.5, volumen: 0x2090ff });
+    this.inicio = new THREE.Vector3();
+    this.fin = new THREE.Vector3();
   }
 
-  get porcentaje() { return this.energia / AJUSTES.energiaMax; }
+  /** Mallas que main.js añade a la escena. */
+  get mallas() { return [this.haz.objeto]; }
+
+  get porcentaje() { return this.energia / this.def.energiaMax; }
+
+  puedeDisparar() { return this.energia >= this.def.costoEnergia; }
+  consumir() { this.energia -= this.def.costoEnergia; }
 
   actualizar(dt, entrada, ctx) {
-    this.enfriamiento -= dt;
-    this.sinDisparar += dt;
-    this.fogonazo = Math.max(0, this.fogonazo - dt);
-    this.luz.intensity = Math.max(0, this.luz.intensity - dt * 40);
-    if (this.sinDisparar > AJUSTES.retrasoRecarga) {
-      this.energia = Math.min(AJUSTES.energiaMax, this.energia + AJUSTES.recargaPorSegundo * dt);
-    }
+    super.actualizar(dt, entrada, ctx);
+    this.recargar(dt);
+    this.animarHaz();
+  }
 
-    if (entrada.disparando && this.enfriamiento <= 0) {
-      if (this.energia >= AJUSTES.costo) this.disparar(ctx);
-      else {
-        ctx.sfx.sinEnergia();
-        this.enfriamiento = 0.3;
-      }
+  enReposo(dt, ctx) {
+    super.enReposo(dt, ctx);
+    this.animarHaz();
+  }
+
+  /** El rayo ya hizo su daño: aquí solo se adelgaza hasta desaparecer. */
+  animarHaz() {
+    const queda = 1 - this.desdeEspecial / this.def.especial.duracion;
+    this.haz.visible = queda > 0;
+    if (queda <= 0) return;
+    this.haz.colocar(this.camara, this.inicio, this.fin, queda);
+    this.haz.fluir(this.desdeEspecial * 5);
+  }
+
+  puedeEspecial() { return this.energia >= this.def.especial.energiaMinima; }
+  consumirEspecial() { this.energia = 0; }
+
+  especial(ctx) {
+    const e = this.def.especial;
+    const origen = this.camara.position.clone();
+    const dir = this.direccionApuntada(ctx, origen);
+    const { punto, enemigos } = lanzarRayoPerforante(ctx, origen, dir, e.alcance, e.radio);
+    for (const enemigo of enemigos) enemigo.herir(Math.round(e.danio * this.porcentaje), ctx);
+
+    this.camara.localToWorld(this.inicio.copy(BOCA));
+    this.fin.copy(punto);
+    ctx.proyectiles.chispa(punto.addScaledVector(dir, -0.1), 1, 'jugador');
+    this.destello(ctx, 0x66ccff, 12);
+    ctx.sfx.rayoGrande();
+    ctx.hacerRuido(origen, e.ruido);
+    this.avisar(ctx, { origen, direccion: dir, especial: true });
+  }
+
+  get cuadro() { return this.desdeEspecial < this.def.especial.duracion ? 1 : super.cuadro; }
+
+  get retroceso() {
+    const t = this.desdeEspecial / this.def.especial.duracion;
+    return t < 1 ? 26 * (1 - t) : super.retroceso;
+  }
+
+  /** La energía se recarga aunque el blaster esté guardado (lo llama el inventario). */
+  recargar(dt) {
+    const d = this.def;
+    if (this.desdeDisparo > d.retrasoRecarga) {
+      this.energia = Math.min(d.energiaMax, this.energia + d.recargaPorSegundo * dt);
     }
   }
 
   disparar(ctx) {
-    const { camara } = this;
-    const origen = camara.position.clone();
+    const d = this.def;
+    const origen = this.camara.position.clone();
     origen.y -= 0.08;
-    camara.getWorldDirection(dir);
-
-    const objetivo = this.autoapuntar(ctx, origen);
-    if (objetivo) {
-      // conserva la dirección horizontal y corrige solo la inclinación
-      const h = Math.hypot(dir.x, dir.z);
-      const dh = Math.hypot(objetivo.pos.x - origen.x, objetivo.pos.z - origen.z);
-      dir.y = ((objetivo.centroY - origen.y) / dh) * h;
-      dir.normalize();
-    }
+    const dir = this.direccionApuntada(ctx, origen);
     origen.addScaledVector(dir, 0.3);
 
-    const [min, max] = AJUSTES.danio;
+    const [min, max] = d.danio;
     ctx.proyectiles.disparar({
       desde: origen,
       direccion: dir,
-      velocidad: AJUSTES.velocidad,
+      velocidad: d.velocidad,
       danio: Math.round(min + Math.random() * (max - min)),
       delJugador: true,
     });
 
-    this.energia -= AJUSTES.costo;
-    this.enfriamiento = AJUSTES.cadencia;
-    this.sinDisparar = 0;
-    this.fogonazo = 0.08;
-    this.luz.intensity = 4;
+    this.destello(ctx, 0x66ccff, 4);
     ctx.sfx.disparo();
-    ctx.hacerRuido(camara.position, AJUSTES.ruido);
-  }
-
-  /** Enemigo vivo y visible más cercano a la mira (en horizontal), si hay. */
-  autoapuntar(ctx, origen) {
-    const yaw = Math.atan2(dir.x, dir.z);
-    let mejor = null, mejorAngulo = Infinity;
-    for (const e of ctx.enemigos) {
-      if (!e.vivo) continue;
-      const dx = e.pos.x - origen.x, dz = e.pos.z - origen.z;
-      const d = Math.hypot(dx, dz);
-      if (d > 30 || d < 0.1) continue;
-      let a = Math.abs(Math.atan2(dx, dz) - yaw);
-      if (a > Math.PI) a = 2 * Math.PI - a;
-      // la tolerancia crece al acercarse (el cuerpo ocupa más ángulo)
-      const tolerancia = Math.max(AJUSTES.autoapuntado, Math.atan(e.tipo.radio / d));
-      if (a < tolerancia && a < mejorAngulo && ctx.nivel.lineaDeVision(origen.x, origen.z, e.pos.x, e.pos.z)) {
-        mejor = e;
-        mejorAngulo = a;
-      }
-    }
-    return mejor;
+    ctx.hacerRuido(this.camara.position, d.ruido);
+    this.avisar(ctx, { origen, direccion: dir });
   }
 }

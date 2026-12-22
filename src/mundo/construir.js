@@ -2,7 +2,7 @@
 // escaleras, puentes y luces.
 import * as THREE from 'three/webgpu';
 import { CONFIG } from '../config.js';
-import { SOLIDOS } from './nivel.js';
+import { GROSOR_PUENTE, SOLIDOS } from './nivel.js';
 
 /**
  * Caja cuyas UV están en unidades del mundo: la textura se repite 1 vez por
@@ -136,11 +136,21 @@ export function construirNivel(nivel, assets, escena) {
 
   // ---------- Puentes ----------
   for (const p of nivel.puentes) {
-    const grosor = 0.12;
+    const grosor = GROSOR_PUENTE;
     const w = p.x1 - p.x0, d = p.z1 - p.z0;
     const tablero = new THREE.Mesh(cajaRepetida(w, grosor, d), mat.piso);
     tablero.position.set((p.x0 + p.x1) / 2, p.alto - grosor / 2, (p.z0 + p.z1) / 2);
     escena.add(tablero);
+  }
+
+  // ---------- Plataformas (bloques macizos: balcones, cajas) ----------
+  // caras en el orden de BoxGeometry: +x, -x, +y (arriba), -y, +z, -z
+  const matPlataforma = [mat.pared, mat.pared, mat.piso, mat.piso, mat.pared, mat.pared];
+  for (const p of nivel.plataformas) {
+    const w = p.x1 - p.x0, d = p.z1 - p.z0;
+    const bloque = new THREE.Mesh(cajaRepetida(w, p.alto, d), matPlataforma);
+    bloque.position.set((p.x0 + p.x1) / 2, p.alto / 2, (p.z0 + p.z1) / 2);
+    escena.add(bloque);
   }
 
   // ---------- Luces ----------

@@ -1,0 +1,147 @@
+/* Menú principal y de pausa. Los colores vienen de style.css */
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(20px, 6vh, 56px);
+  padding: 24px clamp(24px, 8vw, 120px);
+  overflow-y: auto;
+  background: linear-gradient(90deg, rgba(4, 7, 14, 0.95), rgba(4, 7, 14, 0.82) 28%, transparent 70%);
+}
+
+#menu[hidden],
+#menu [hidden] {
+  display: none;
+}
+
+#menu h1 {
+  margin: 0;
+}
+
+#menu h1 canvas {
+  width: min(588px, 100%); /* 49 px de dibujo × 12 */
+  image-rendering: pixelated;
+}
+
+#menu header p {
+  margin: 12px 0 0;
+  color: #aab6cc;
+}
+
+#menu nav {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+#menu h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: var(--cian);
+}
+
+#menu button {
+  padding: 8px 18px;
+  border: 0;
+  border-left: 4px solid transparent;
+  background: none;
+  color: #dfe8f5;
+  font: bold 24px var(--fuente);
+  text-align: left;
+  cursor: pointer;
+}
+
+#menu button:is(:hover, :focus-visible):enabled {
+  border-left-color: var(--naranja);
+  background: linear-gradient(90deg, rgba(255, 154, 60, 0.22), transparent);
+  color: var(--naranja);
+  outline: none;
+}
+
+#menu button:disabled {
+  color: #7f8ba3;
+  cursor: default;
+}
+
+#menu small {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border: 1px solid #4a5670;
+  font-size: 13px;
+  font-weight: normal;
+  vertical-align: middle;
+}
+
+#menu dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 10px 28px;
+  margin: 0 0 16px;
+}
+
+#menu dt {
+  display: flex;
+  gap: 4px;
+}
+
+#menu dd {
+  margin: 0;
+  color: #aab6cc;
+}
+
+#menu kbd {
+  padding: 1px 8px;
+  border: 1px solid #4a5670;
+  background: #0b0f18;
+  color: #fff;
+  font-family: inherit;
+}
+
+#menu form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+#menu label {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+  color: #aab6cc;
+}
+
+#menu input {
+  padding: 8px 10px;
+  border: 2px solid #3a4660;
+  background: #070a12;
+  color: #fff;
+  font: 18px var(--fuente);
+}
+
+#menu input:focus {
+  border-color: var(--cian);
+  outline: none;
+}
+
+#menu input[name='sala'] {
+  width: 8ch;
+  text-transform: uppercase;
+}
+
+#menu .aviso {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--naranja);
+}
+
+/* En el menú principal no se ve la barra de estado */
+.en-menu #hud {
+  visibility: hidden;
+}

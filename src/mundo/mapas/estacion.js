@@ -5,6 +5,9 @@
 //   W  ventana al espacio (ponlas solo en el borde exterior)
 //   .  piso                    S  inicio del jugador
 //   d  Centinela (dron)        b  Bruto (alienígena cuerpo a cuerpo)
+//   m  Legionario (rifle)      g  Trasgo (lanzacohetes)  ← ponlos en lo alto
+//   Armas:    E escopeta   L láser   R lanzacohetes   X hoja gemela
+//   Munición: c cartuchos  p celdas  k cohetes
 //
 // Coordenadas: x = columna, z = fila. La casilla (x, z) está centrada en (x, z).
 //
@@ -17,36 +20,36 @@ export default {
 
   mapa: [
     '####################################WWWWWWWW####',
-    '#..........######..............##..............#',
-    '#..........######.d..........b.##..............#',
+    '#.........c######..............##..............#',
+    '#..........######.d..........b.##..p....m...L..#',
     'W..P....P..######..............##..............W',
     'W..........######..............##.....b........W',
-    'W.S................b...........................W',
+    'W.S..........c.....g...........................W',
     'W....................................P....P....W',
     'W..........######..............................W',
     'W..P....P..######........PPP...##..............W',
-    '#..........######........PPP...##...........d..#',
+    '#....E.....######.....b..PPP...##...........d..#',
     '#..........######........PPPd..##..d...........#',
     '####..###########..............##..............#',
     '####..################...#################..####',
     '####..################...#################..####',
-    '#..........#........................##.........#',
-    '#..........#.....................d..##.......b.#',
+    '#..........#..m.....................##.........#',
+    '#..........#.....................d..##.k.....b.#',
     '#..........#...#....#......#....#...##..##.....#',
     '#........................b..............##.....#',
     '#..............................................#',
     '#..........#...#....#......#....#...##.........#',
-    '###.####.###.b......................##......##.#',
+    '###.####.###.b................c.....##......##.#',
     '#....#.....#........................##......##.#',
     '#....#.....####..#############..######.........#',
     '#..d.#.....####..#############..######......b..#',
     '#....#.....####..#############..######..##.....#',
     '##.#####.###......P.....P........P...#..##.....#',
-    '#..........#.........................#.........#',
+    '#..........#k........................#.........#',
     '#.........................d.................##.#',
-    '#.......b...........d.......................##.#',
-    '#..........#.....................b...#..d......#',
-    '#..........#.........................#.........#',
+    '#.X.....b...........d.......................##.#',
+    '#..........#............p........b...#..d.....R#',
+    '#........g.#............m............#.....g...#',
     '##############WWWWWWWWWWWWWWWWWWWWW#############',
   ],
 
@@ -64,11 +67,40 @@ export default {
     { x: 19, z: 10, dir: '-z', ancho: 2, largo: 4, alto: 1.25, pasos: 6, descanso: 3 },
     // Reactor: baja de la pasarela hacia el este
     { x: 29, z: 5, dir: '-x', ancho: 2, largo: 4, alto: 1.25, pasos: 6, descanso: 1 },
+    // Sala central: sube al balcón del muro norte
+    { x: 21, z: 14, dir: '-x', ancho: 1, largo: 2.5, alto: 1.5, pasos: 6 },
+    // Puente de mando: escalones a la cubierta frente a los ventanales
+    { x: 41, z: 5, dir: '-z', ancho: 3, largo: 1.5, alto: 1, pasos: 4 },
+    // Observación: escalones a la galería junto a las ventanas (uno en cada punta)
+    { x: 12, z: 30, dir: '+x', ancho: 1, largo: 1.5, alto: 1, pasos: 4 },
+    { x: 36, z: 30, dir: '-x', ancho: 1, largo: 1.5, alto: 1, pasos: 4 },
   ],
 
   // Puentes/pasarelas: se puede caminar encima o pasar por debajo.
   puentes: [
     { x0: 20.5, x1: 24.5, z0: 3.5, z1: 5.5, alto: 1.25 },
+  ],
+
+  // Plataformas: bloques macizos desde el suelo (en coordenadas de borde de casilla,
+  // como los puentes). El salto sube 0.7 + un escalón (0.25): con una diferencia
+  // de 0.95 o menos se puede subir saltando; con más, hace falta una escalera.
+  plataformas: [
+    // Hangar: cajas para practicar el salto (cartuchos arriba)
+    { x0: 8.5, x1: 10.5, z0: 0.5, z1: 2.5, alto: 0.75 },
+    { x0: 9.5, x1: 10.5, z0: 0.5, z1: 1.5, alto: 1.5 },
+    // Sala central: balcón del muro norte (escalera al este)
+    { x0: 11.5, x1: 18.5, z0: 13.5, z1: 14.5, alto: 1.5 },
+    // Puente de mando: cubierta frente a los ventanales
+    { x0: 38.5, x1: 46.5, z0: 0.5, z1: 3.5, alto: 1 },
+    // Observación: galería junto a las ventanas
+    { x0: 13.5, x1: 34.5, z0: 29.5, z1: 30.5, alto: 1 },
+    // Almacén: pila de cajas en escalera; arriba vigila un trasgo
+    { x0: 38.5, x1: 40.5, z0: 28.5, z1: 30.5, alto: 0.75 },
+    { x0: 40.5, x1: 41.5, z0: 28.5, z1: 30.5, alto: 1.5 },
+    { x0: 41.5, x1: 43.5, z0: 28.5, z1: 30.5, alto: 2.25 },
+    // Camarotes: litera alta (se sube por la baja)
+    { x0: 6.5, x1: 7.5, z0: 29.5, z1: 30.5, alto: 0.6 },
+    { x0: 7.5, x1: 10.5, z0: 29.5, z1: 30.5, alto: 1.25 },
   ],
 
   // Luces puntuales (cuestan rendimiento: usa pocas, ~12 máx.)

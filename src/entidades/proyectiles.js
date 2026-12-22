@@ -1,4 +1,4 @@
-// Proyectiles de plasma (del jugador y de los enemigos) y sus impactos.
+// Proyectiles (plasma del jugador y de los enemigos, cohetes) y sus impactos.
 import * as THREE from 'three/webgpu';
 import { CONFIG } from '../config.js';
 import { atenuar } from '../nucleo/audio.js';
@@ -18,6 +18,9 @@ function materialBrillo(textura) {
   });
 }
 
+// tamaño del sprite de cada tipo de proyectil
+const TAMANO = { jugador: 0.28, enemigo: 0.4, cohete: 0.34, bala: 0.16 };
+
 export class Proyectiles {
   constructor(escena, assets) {
     this.escena = escena;
@@ -26,13 +29,22 @@ export class Proyectiles {
     this.material = {
       jugador: materialBrillo(assets.sprites.plasmaAzul),
       enemigo: materialBrillo(assets.sprites.plasmaRojo),
+      cohete: materialBrillo(assets.sprites.cohete),
+      chispa: materialBrillo(assets.sprites.chispa),
+      laser: materialBrillo(assets.sprites.plasmaRojo),
+      bala: materialBrillo(assets.sprites.chispa),
     };
+    this.material.laser.color.set(0xff70c0);
   }
 
-  disparar({ desde, direccion, velocidad, danio, delJugador }) {
-    const material = delJugador ? this.material.jugador : this.material.enemigo;
-    const tam = delJugador ? 0.28 : 0.4;
-    const sprite = new Billboard(null, { ancho: tam, alto: tam, centrado: true, material });
+  /**
+   * @param op.tipo       'plasma' (por defecto), 'cohete' o 'bala' (rifle del legionario)
+   * @param op.explosion  { radio, danio, autodanio }: al chocar crea una explosión
+   */
+  disparar({ desde, direccion, velocidad, danio, delJugador, tipo = 'plasma', explosion = null }) {
+    const clave = tipo === 'cohete' || tipo === 'bala' ? tipo : delJugador ? 'jugador' : 'enemigo';
+    const tam = TAMANO[clave];
+    const sprite = new Billboard(null, { ancho: tam, alto: tam, centrado: true, material: this.material[clave] });
     sprite.mesh.position.copy(desde);
     this.escena.add(sprite.mesh);
     this.activos.push({
@@ -41,7 +53,10 @@ export class Proyectiles {
       vel: direccion.clone().multiplyScalar(velocidad),
       danio,
       delJugador,
+      tipo,
+      explosion,
       edad: 0,
+      humo: 0,
     });
   }
 
@@ -64,15 +79,25 @@ export class Proyectiles {
         if (p.delJugador) {
           const victima = enemigos.find((e) => e.vivo && e.contiene(p.pos));
           if (victima) {
-            victima.herir(p.danio, ctx);
+            // el cohete no hiere al tocar: todo el daño lo hace su explosión
+            if (!p.explosion) victima.herir(p.danio, ctx);
             return this.terminar(p, ctx);
           }
         } else if (jugador.contiene(p.pos)) {
-          jugador.herir(p.danio, ctx);
+          if (!p.explosion) jugador.herir(p.danio, ctx);
           return this.terminar(p, ctx);
         }
       }
       if (p.edad > VIDA_MAX) return this.terminar(p, ctx, false);
+
+      // estela de chispas del cohete
+      if (p.tipo === 'cohete') {
+        p.humo -= dt;
+        if (p.humo <= 0) {
+          p.humo = 0.03;
+          this.chispa(p.pos.clone().addScaledVector(p.vel, -0.02), 0.2);
+        }
+      }
       p.sprite.mesh.quaternion.copy(camara.quaternion);
       return true;
     });
@@ -80,7 +105,7 @@ export class Proyectiles {
     // destellos de impacto: crecen y se encogen
     this.impactos = this.impactos.filter((imp) => {
       imp.edad += dt;
-      const t = imp.edad / DURACION_IMPACTO;
+      const t = imp.edad / imp.duracion;
       if (t >= 1) {
         imp.sprite.destruir();
         return false;
@@ -91,16 +116,48 @@ export class Proyectiles {
     });
   }
 
+  /** Destello breve en `pos` (impactos de perdigones, del láser, estela del cohete). */
+  chispa(pos, tam = 0.15, material = 'chispa') {
+    const sprite = new Billboard(null, { ancho: tam, alto: tam, centrado: true, material: this.material[material] });
+    sprite.mesh.position.copy(pos);
+    this.escena.add(sprite.mesh);
+    this.impactos.push({ sprite, edad: 0, duracion: 0.12 });
+  }
+
+  /**
+   * Devuelve al remitente el plasma enemigo que esté en un cono frente a `origen`
+   * (lo usa la espada). Devuelve cuántos desvió.
+   */
+  desviarEnCono(origen, adelante, alcance, cosLimite) {
+    let n = 0;
+    for (const p of this.activos) {
+      if (p.delJugador) continue;
+      const vx = p.pos.x - origen.x, vz = p.pos.z - origen.z;
+      const d = Math.hypot(vx, vz);
+      if (d > alcance || (d > 0.1 && (adelante.x * vx + adelante.z * vz) / d < cosLimite)) continue;
+      p.vel.multiplyScalar(-1.5);
+      p.delJugador = true;
+      p.edad = 0;
+      if (p.tipo === 'plasma') p.sprite.mesh.material = this.material.jugador;
+      n++;
+    }
+    return n;
+  }
+
   /** Quita el proyectil (y opcionalmente deja un destello). Devuelve false para filter(). */
   terminar(p, ctx, conImpacto = true) {
     p.sprite.destruir();
+    // retrocede un poco para que el impacto no quede dentro de la pared
+    const pos = p.pos.clone().addScaledVector(p.vel, -0.02);
+    if (p.explosion) {
+      ctx.explosiones.crear(pos, p.explosion, ctx);
+      return false;
+    }
     if (conImpacto) {
-      // retrocede un poco para que el destello no quede dentro de la pared
-      const pos = p.pos.clone().addScaledVector(p.vel, -0.02);
-      const sprite = new Billboard(null, { ancho: 0.3, alto: 0.3, centrado: true, material: p.sprite.material });
+      const sprite = new Billboard(null, { ancho: 0.3, alto: 0.3, centrado: true, material: p.sprite.mesh.material });
       sprite.mesh.position.copy(pos);
       this.escena.add(sprite.mesh);
-      this.impactos.push({ sprite, edad: 0 });
+      this.impactos.push({ sprite, edad: 0, duracion: DURACION_IMPACTO });
       ctx.sfx.impacto(atenuar(Math.hypot(pos.x - ctx.jugador.pos.x, pos.z - ctx.jugador.pos.z), 15));
     }
     return false;

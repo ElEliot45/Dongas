@@ -19,7 +19,8 @@ async function textura(ruta, { repetir = false, pixelado = true, mipmaps = true 
 export async function cargarAssets() {
   const mundo = { repetir: true };
   const sprite = { mipmaps: false };
-  const [pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, nebulosa, planeta, centinela, bruto, plasmaAzul, plasmaRojo] =
+  const [pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, nebulosa, planeta, centinela, bruto, plasmaAzul, plasmaRojo,
+    objetos, explosion, cohete, chispa, rayoLaser, legionario, trasgo] =
     await Promise.all([
       textura('texturas/pared.png', mundo),
       textura('texturas/pared_panel.png', mundo),
@@ -34,13 +35,21 @@ export async function cargarAssets() {
       textura('sprites/bruto.png', sprite),
       textura('sprites/plasma_azul.png', { ...sprite, pixelado: false }),
       textura('sprites/plasma_rojo.png', { ...sprite, pixelado: false }),
+      textura('sprites/objetos.png', sprite),
+      textura('sprites/explosion.png', sprite),
+      textura('sprites/cohete.png', { ...sprite, pixelado: false }),
+      textura('sprites/chispa.png', { ...sprite, pixelado: false }),
+      textura('sprites/rayo_laser.png', { ...sprite, repetir: true, pixelado: false }),
+      textura('sprites/legionario.png', sprite),
+      textura('sprites/trasgo.png', sprite),
     ]);
 
   return {
     texturas: { pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana },
     cielo: { nebulosa, planeta },
-    sprites: { centinela, bruto, plasmaAzul, plasmaRojo },
-    // El arma se dibuja en el HUD (HTML), así que basta con la URL.
-    armas: { blaster: asset('armas/blaster.png') },
+    sprites: { centinela, bruto, legionario, trasgo, plasmaAzul, plasmaRojo, objetos, explosion, cohete, chispa, rayoLaser },
+    // Las armas se dibujan en el HUD (HTML): basta con la URL de cada hoja (ver armas/definiciones.js).
+    // La de los iconos del inventario también se usa en el HUD.
+    iconos: asset('sprites/objetos.png'),
   };
 }

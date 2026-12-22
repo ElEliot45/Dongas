@@ -2,8 +2,14 @@
 // colisiones y línea de visión. No crea nada visual (eso está en construir.js).
 import { CONFIG } from '../config.js';
 
+export const GROSOR_PUENTE = 0.12;
 export const SOLIDOS = new Set(['#', 'P', 'W']);
-const ENEMIGOS = { d: 'centinela', b: 'bruto' };
+const ENEMIGOS = { d: 'centinela', b: 'bruto', m: 'legionario', g: 'trasgo' };
+// Objetos para recoger: armas (mayúsculas) y munición (minúsculas)
+const OBJETOS = {
+  E: ['arma', 'escopeta'], L: ['arma', 'laser'], R: ['arma', 'lanzacohetes'], X: ['arma', 'espada'],
+  c: ['municion', 'cartuchos'], p: ['municion', 'celdas'], k: ['municion', 'cohetes'],
+};
 const DIRECCIONES = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
 
 export class Nivel {
@@ -13,6 +19,7 @@ export class Nivel {
     this.ancho = datos.mapa[0].length;
     this.inicio = null;
     this.spawns = [];
+    this.objetos = [];
     this.celdas = [];
 
     datos.mapa.forEach((fila, z) => {
@@ -22,6 +29,7 @@ export class Nivel {
       this.celdas.push([...fila].map((c, x) => {
         if (c === 'S') this.inicio = { x, z, angulo: datos.anguloInicial ?? 0 };
         else if (ENEMIGOS[c]) this.spawns.push({ tipo: ENEMIGOS[c], x, z });
+        else if (OBJETOS[c]) this.objetos.push({ tipo: OBJETOS[c][0], id: OBJETOS[c][1], x, z });
         else if (!SOLIDOS.has(c) && c !== '.') throw new Error(`Mapa: carácter desconocido '${c}' en (${x}, ${z})`);
         return SOLIDOS.has(c) ? c : '.';
       }));
@@ -32,6 +40,8 @@ export class Nivel {
       ancho: 1, pasos: 6, descanso: 0, tipo: 'escalera', ...e, d: DIRECCIONES[e.dir],
     }));
     this.puentes = datos.puentes ?? [];
+    // bloques macizos desde el suelo (cajas, balcones): se suben por escalera o saltando
+    this.plataformas = datos.plataformas ?? [];
   }
 
   celda(x, z) {
@@ -55,14 +65,31 @@ export class Nivel {
 
   /**
    * Altura del suelo en (px, pz) para alguien que ahora está a la altura `nivel`.
-   * Los puentes solo cuentan si vienes desde arriba (así puedes pasar por debajo).
+   * Los puentes solo cuentan si vienes desde arriba (así puedes pasar por debajo);
+   * las plataformas son macizas y cuentan siempre.
    */
   altura(px, pz, nivel = 0) {
     let h = 0;
     for (const e of this.escaleras) h = Math.max(h, this.alturaEscalera(e, px, pz));
+    for (const p of this.plataformas) {
+      if (px >= p.x0 && px < p.x1 && pz >= p.z0 && pz < p.z1) h = Math.max(h, p.alto);
+    }
     for (const p of this.puentes) {
       const dentro = px >= p.x0 && px < p.x1 && pz >= p.z0 && pz < p.z1;
       if (dentro && nivel >= p.alto - CONFIG.alturaPaso) h = Math.max(h, p.alto);
+    }
+    return h;
+  }
+
+  /**
+   * Altura del techo sobre un cuerpo de radio `r` que tiene los pies en `nivel`.
+   * Un puente es techo justo cuando no cuenta como suelo (ver `altura`).
+   */
+  techo(px, pz, nivel, r = 0) {
+    let h = CONFIG.alturaPared;
+    for (const p of this.puentes) {
+      const toca = px + r > p.x0 && px - r < p.x1 && pz + r > p.z0 && pz - r < p.z1;
+      if (toca && nivel < p.alto - CONFIG.alturaPaso) h = Math.min(h, p.alto - GROSOR_PUENTE);
     }
     return h;
   }
@@ -92,9 +119,11 @@ export class Nivel {
    * Mueve `pos` (Vector3) por eje para poder deslizarse contra las paredes.
    * Un desnivel solo bloquea esquinas que antes no lo tocaban: así, si caes
    * por el borde de una plataforma, puedes alejarte de ella.
+   * Con `cuerpo` (alto de quien se mueve) también choca de cabeza con los puentes.
    */
-  mover(pos, dx, dz, r, nivel, vuela = false) {
+  mover(pos, dx, dz, r, nivel, vuela = false, cuerpo = 0) {
     const puede = (x, z) => {
+      if (cuerpo && nivel + cuerpo > this.techo(x, z, nivel, r) + 1e-6) return false;
       const nuevas = this.esquinas(x, z, nivel, r, vuela);
       if (nuevas === -1) return false;
       const actuales = Math.max(0, this.esquinas(pos.x, pos.z, nivel, r, vuela));

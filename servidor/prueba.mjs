@@ -1,0 +1,21 @@
+// Prueba automática del servidor. Con el servidor encendido: npm run prueba:red
+import assert from 'node:assert';
+import { lerpAngulo, muestrear } from '../src/red/interpolacion.js';
+import { HZ } from '../src/red/protocolo.js';
+const U=process.env.U??'ws://localhost:8787/red', esp=ms=>new Promise(r=>setTimeout(r,ms));
+async function cli(saludo){const ws=new WebSocket(U);const m=[];ws.onmessage=e=>m.push(JSON.parse(e.data));await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});ws.send(JSON.stringify(saludo));await esp(150);return{ws,m,ult:t=>m.filter(x=>x.t===t).at(-1),env:o=>ws.send(JSON.stringify(o))}}
+assert(Math.abs(lerpAngulo(3.1,-3.1,.5))>3.1);
+assert.equal(muestrear([{ms:0,x:0,y:0,z:0,a:0},{ms:50,x:1,y:0,z:0,a:0}],25).x,.5);
+const a=await cli({t:'crear',modo:'coop',nombre:'A'}); const sala=a.ult('bienvenida').sala;
+const b=await cli({t:'unir',sala:sala.toLowerCase(),nombre:'B'});
+assert.equal(b.ult('bienvenida').jugadores.length,2); assert.equal(a.ult('entra').nombre,'B');
+let x=2; for(let i=0;i<30;i++){x+=5.2/HZ;a.env({t:'estado',x,y:0,z:5,a:0});await esp(1000/HZ)}
+await esp(120); assert(!a.ult('corregir'),'corrección falsa'); assert(Math.abs(b.ult('foto').j.find(j=>j[0]===1)[1]-x)<.01);
+a.env({t:'estado',x:45,y:0,z:5,a:0}); await esp(100); assert(a.ult('corregir'),'teletransporte aceptado');
+a.env({t:'estado',x:null,y:0,z:5,a:0}); a.ws.send('basura');
+b.env({t:'estado',x:0,y:0,z:5,a:0}); await esp(100); assert(b.ult('corregir'),'pared aceptada');
+const c=await cli({t:'unir',sala:'ZZZZZ'}); assert.equal(c.ult('error').texto,'Esa sala no existe');
+await cli({t:'unir',sala});await cli({t:'unir',sala});const f=await cli({t:'unir',sala});assert.equal(f.ult('error').texto,'La sala está llena');
+b.ws.close(); await esp(150); assert.equal(a.ult('sale').id,2);
+const h=U.replace('ws','http').replace('/red',''); assert.equal((await fetch(h+'/..%2fpackage.json')).status,404);
+console.log('TODO OK',sala); process.exit(0);

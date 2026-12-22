@@ -7,6 +7,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Raster, fbm, rng, mezclar, escalar, clamp } from './lib/raster.mjs';
+import { normalizar, esfera, cilindro } from './lib/sombreado.mjs';
+import { generarArsenal } from './arsenal.mjs';
+import { generarEnemigos } from './enemigos.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'assets');
 
@@ -16,28 +19,6 @@ function guardar(ruta, raster) {
   writeFileSync(destino, raster.png());
   console.log(`  ✓ ${ruta}  (${raster.w}x${raster.h})`);
 }
-
-const normalizar = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((x) => x / l);
-};
-const LUZ = normalizar([-0.5, -0.65, 0.58]); // luz desde arriba a la izquierda
-
-/** Sombreado de esfera: devuelve un callback para Raster.elipse/disco. */
-const esfera = (oscuro, claro, brillo = 80, extra) => (nx, ny, x, y) => {
-  const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-  const d = clamp(nx * LUZ[0] + ny * LUZ[1] + nz * LUZ[2]);
-  let c = mezclar(oscuro, claro, d).map((v) => v + Math.pow(d, 24) * brillo);
-  if (extra) c = extra(c, nx, ny, x, y);
-  return [c[0], c[1], c[2], 255];
-};
-
-/** Sombreado cilíndrico horizontal (luz desde la izquierda). */
-const cilindro = (x0, x1, base, min = 0.5, max = 1.25) => (x) => {
-  const t = clamp((x + 0.5 - x0) / (x1 - x0));
-  const luz = clamp(1 - Math.abs(t - 0.35) * 1.5);
-  return escalar(base, min + luz * (max - min));
-};
 
 // =====================================================================
 //  TEXTURAS DEL MUNDO (64x64, repetibles)
@@ -428,59 +409,6 @@ function hoja(cuadros, dibujar) {
   return r;
 }
 
-// =====================================================================
-//  ARMA (vista en primera persona): 2 cuadros de 128x96 => reposo, disparo
-// =====================================================================
-function blaster(r, ox, disparo) {
-  const cx = ox + 64, dy = disparo ? 5 : 0;
-  const METAL = [70, 78, 96], OSC = [28, 32, 42], CLARO = [150, 160, 182];
-  const ENERGIA = disparo ? [200, 252, 255] : [70, 210, 255];
-  const GUANTE = [196, 200, 210];
-  const zona = [ox, 0, 128, 96];
-
-  // guante (detrás del arma)
-  r.elipse(cx + 6, 96, 24, 12, esfera([80, 84, 96], [230, 234, 240], 20));
-  for (let i = 0; i < 4; i++) r.elipse(cx - 24, 72 + dy + i * 6, 6, 3.5, esfera([90, 94, 106], GUANTE, 20));
-  r.rect(cx + 8, 90, 18, 3, [230, 120, 40]);
-
-  // cuerpo
-  r.poligono([[cx - 26, 96], [cx + 26, 96], [cx + 13, 50 + dy], [cx - 13, 50 + dy]], cilindro(cx - 26, cx + 26, METAL));
-  r.poligono([[cx - 6, 96], [cx + 6, 96], [cx + 4, 52 + dy], [cx - 4, 52 + dy]], cilindro(cx - 6, cx + 6, [104, 114, 136]));
-  // celdas de energía
-  for (const s of [-1, 1]) {
-    const x = cx + s * 14 - 1;
-    r.rect(x, 62 + dy, 3, 24, OSC);
-    for (let i = 0; i < 5; i++) r.rect(x, 63 + dy + i * 5, 3, 3, ENERGIA);
-  }
-  // cañón
-  r.poligono([[cx - 9, 52 + dy], [cx + 9, 52 + dy], [cx + 6, 28 + dy], [cx - 6, 28 + dy]], cilindro(cx - 9, cx + 9, [54, 60, 76]));
-  for (const y of [34, 42]) {
-    const w = Math.round(6 + ((y - 28) / 24) * 3) + 1;
-    r.rect(cx - w, y + dy, w * 2, 2, CLARO);
-    r.rect(cx - w, y + dy + 2, w * 2, 1, OSC);
-  }
-  // mira
-  r.rect(cx - 2, 47 + dy, 4, 5, OSC);
-  r.rect(cx - 1, 48 + dy, 2, 1, [255, 60, 60]);
-  // emisor
-  r.elipse(cx, 28 + dy, 7, 3, CLARO);
-  r.elipse(cx, 28 + dy, 4.5, 2, ENERGIA);
-
-  r.contorno([8, 10, 14], zona);
-
-  if (disparo) {
-    const fy = 22;
-    for (let a = 0; a < 8; a++) {
-      const ang = (a * Math.PI) / 4 + 0.2;
-      const l = a % 2 ? 14 : 22;
-      r.linea(cx, fy, cx + Math.cos(ang) * l, fy + Math.sin(ang) * l * 0.7, [140, 230, 255, 200]);
-    }
-    r.disco(cx, fy, 13, [90, 200, 255, 110]);
-    r.disco(cx, fy, 9, [150, 235, 255, 220]);
-    r.disco(cx, fy, 5, [255, 255, 255]);
-  }
-}
-
 function plasma(centro, borde) {
   const r = new Raster(16, 16);
   r.filtrar((_, x, y) => {
@@ -509,11 +437,11 @@ guardar('cielo/planeta.png', texturaPlaneta());
 
 guardar('sprites/centinela.png', hoja(5, centinela));
 guardar('sprites/bruto.png', hoja(5, bruto));
+// Legionario y Trasgo: tools/enemigos.mjs
+generarEnemigos(guardar);
 guardar('sprites/plasma_azul.png', plasma([255, 255, 255], [60, 190, 255]));
 guardar('sprites/plasma_rojo.png', plasma([255, 250, 200], [255, 60, 40]));
 
-const arma = new Raster(256, 96);
-blaster(arma, 0, false);
-blaster(arma, 128, true);
-guardar('armas/blaster.png', arma);
+// Armas (blaster, escopeta, láser, lanzacohetes, espada), objetos y efectos: tools/arsenal.mjs
+generarArsenal(guardar, { plasma });
 console.log('Listo.');
