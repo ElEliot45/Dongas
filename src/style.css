@@ -1,0 +1,186 @@
+:root {
+  --cian: #5fd4ff;
+  --naranja: #ff9a3c;
+  --rojo: #ff4a3c;
+  --panel: rgba(8, 12, 22, 0.82);
+  --fuente: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: var(--fuente);
+  color: #dfe8f5;
+  user-select: none;
+}
+
+canvas {
+  display: block;
+}
+
+#hud {
+  --escala: 3;
+  --alto-barra: 56px;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------- Arma ---------- */
+#hud .arma {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--alto-barra) - 4px);
+  width: calc(128px * var(--escala));
+  height: calc(96px * var(--escala));
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  transform: translateX(-50%);
+}
+
+/* ---------- Mira ---------- */
+#hud .mira {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  translate: -50% -50%;
+  background:
+    linear-gradient(var(--cian), var(--cian)) center / 2px 100% no-repeat,
+    linear-gradient(var(--cian), var(--cian)) center / 100% 2px no-repeat;
+  opacity: 0.8;
+  mix-blend-mode: screen;
+}
+
+/* ---------- Daño ---------- */
+#hud .danio {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 35%, rgba(255, 0, 0, 0.75));
+  opacity: 0;
+}
+
+/* ---------- Barra de estado ---------- */
+#hud .barra {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--alto-barra);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 0 28px;
+  background: linear-gradient(#1b2232, #0b0f18);
+  border-top: 2px solid #3a4660;
+  box-sizing: border-box;
+}
+
+#hud .dato {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+#hud .etiqueta {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #8796b0;
+}
+
+#hud .valor {
+  font-size: 30px;
+  font-weight: bold;
+  color: var(--naranja);
+  text-shadow: 0 0 8px rgba(255, 154, 60, 0.5);
+}
+
+#hud .valor.critico {
+  color: var(--rojo);
+  animation: parpadeo 0.6s steps(2) infinite;
+}
+
+#hud .energia {
+  flex: 1;
+  max-width: 360px;
+  align-items: center;
+}
+
+#hud .medidor {
+  flex: 1;
+  height: 14px;
+  border: 2px solid #3a4660;
+  background: #070a12;
+}
+
+#hud .relleno {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #1b7fb8, var(--cian));
+  box-shadow: 0 0 10px rgba(95, 212, 255, 0.6);
+}
+
+/* ---------- Pantallas ---------- */
+#hud .pantalla {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  background: var(--panel);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#hud .pantalla.visible {
+  display: flex;
+}
+
+#hud .pantalla h1 {
+  margin: 0;
+  font-size: 56px;
+  letter-spacing: 8px;
+  color: var(--cian);
+  text-shadow: 0 0 18px rgba(95, 212, 255, 0.6);
+}
+
+#hud .pantalla p {
+  margin: 0;
+  max-width: 520px;
+  line-height: 1.7;
+  color: #aab6cc;
+}
+
+#hud .pantalla kbd {
+  padding: 1px 6px;
+  border: 1px solid #4a5670;
+  border-radius: 3px;
+  color: #fff;
+  font-family: inherit;
+}
+
+#hud .pantalla .accion {
+  color: var(--naranja);
+  animation: parpadeo 1.2s steps(2) infinite;
+}
+
+/* Arma, mira y barra solo mientras se juega */
+body:not(.jugando) #hud .arma,
+body:not(.jugando) #hud .mira {
+  visibility: hidden;
+}
+
+@keyframes parpadeo {
+  50% {
+    opacity: 0.35;
+  }
+}

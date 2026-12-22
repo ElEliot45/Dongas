@@ -1,0 +1,152 @@
+// Crea la geometría visible del nivel: paredes, ventanas, piso, techo,
+// escaleras, puentes y luces.
+import * as THREE from 'three/webgpu';
+import { CONFIG } from '../config.js';
+import { SOLIDOS } from './nivel.js';
+
+/**
+ * Caja cuyas UV están en unidades del mundo: la textura se repite 1 vez por
+ * unidad en lugar de estirarse (pared de 3 de alto = textura repetida 3 veces).
+ */
+function cajaRepetida(w, h, d) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const uv = geo.attributes.uv;
+  // Orden de caras de BoxGeometry: +x, -x, +y, -y, +z, -z (4 vértices cada una)
+  const escala = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let i = 0; i < uv.count; i++) {
+    const [su, sv] = escala[Math.floor(i / 4)];
+    uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  }
+  return geo;
+}
+
+/** `escala` = repeticiones por unidad (0.5 => la textura cubre 2x2 casillas). */
+function planoRepetido(w, h, escala = 1) {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * escala, uv.getY(i) * h * escala);
+  return geo;
+}
+
+/** Un InstancedMesh con una copia de `geo` en cada posición. */
+function instancias(geo, mat, posiciones) {
+  const malla = new THREE.InstancedMesh(geo, mat, posiciones.length);
+  const m = new THREE.Matrix4();
+  posiciones.forEach(([x, y, z], i) => malla.setMatrixAt(i, m.makeTranslation(x, y, z)));
+  malla.instanceMatrix.needsUpdate = true;
+  return malla;
+}
+
+export function construirNivel(nivel, assets, escena) {
+  const H = CONFIG.alturaPared;
+  const tx = assets.texturas;
+
+  const mat = {
+    pared: new THREE.MeshLambertMaterial({ map: tx.pared }),
+    panel: new THREE.MeshLambertMaterial({
+      map: tx.panel, emissiveMap: tx.panelEmisivo, emissive: 0xffffff, emissiveIntensity: 1.4,
+    }),
+    piso: new THREE.MeshLambertMaterial({ map: tx.piso }),
+    techo: new THREE.MeshLambertMaterial({
+      map: tx.techo, emissiveMap: tx.techoEmisivo, emissive: 0xffffff, emissiveIntensity: 1.2,
+    }),
+    ventana: new THREE.MeshLambertMaterial({
+      map: tx.ventana, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    }),
+  };
+
+  // ---------- Paredes ----------
+  const visible = (x, z) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => {
+    const c = nivel.celdas[z + dz]?.[x + dx];
+    return c !== undefined && !SOLIDOS.has(c);
+  });
+
+  const porTipo = { '#': [], P: [] };
+  const ventanas = [];
+  nivel.celdas.forEach((fila, z) => fila.forEach((c, x) => {
+    if (!SOLIDOS.has(c) || !visible(x, z)) return; // las celdas encerradas no se ven
+    if (c === 'W') ventanas.push([x, z]);
+    else porTipo[c].push([x, H / 2, z]);
+  }));
+
+  const geoPared = cajaRepetida(1, H, 1);
+  escena.add(instancias(geoPared, mat.pared, porTipo['#']));
+  escena.add(instancias(geoPared, mat.panel, porTipo.P));
+
+  // ---------- Ventanas: pared abajo y arriba, cristal en medio ----------
+  if (ventanas.length) {
+    const borde = 0.6;
+    const geoBorde = cajaRepetida(1, borde, 1);
+    escena.add(instancias(geoBorde, mat.pared, ventanas.flatMap(([x, z]) => [
+      [x, borde / 2, z],
+      [x, H - borde / 2, z],
+    ])));
+
+    const geoCristal = new THREE.PlaneGeometry(1, H - borde * 2);
+    for (const [x, z] of ventanas) {
+      // el cristal mira hacia la casilla interior vecina
+      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dz]) => nivel.celdas[z + dz]?.[x + dx] === '.');
+      if (!dir) continue;
+      const cristal = new THREE.Mesh(geoCristal, mat.ventana);
+      cristal.position.set(x + dir[0] * 0.49, H / 2, z + dir[1] * 0.49);
+      cristal.rotation.y = Math.atan2(dir[0], dir[1]);
+      cristal.renderOrder = 1;
+      escena.add(cristal);
+    }
+  }
+
+  // ---------- Piso y techo ----------
+  const { ancho, alto } = nivel;
+  const piso = new THREE.Mesh(planoRepetido(ancho, alto), mat.piso);
+  piso.rotation.x = -Math.PI / 2;
+  piso.position.set((ancho - 1) / 2, 0, (alto - 1) / 2);
+  escena.add(piso);
+
+  const techo = new THREE.Mesh(planoRepetido(ancho, alto, 0.5), mat.techo);
+  techo.rotation.x = Math.PI / 2;
+  techo.position.set((ancho - 1) / 2, H, (alto - 1) / 2);
+  escena.add(techo);
+
+  // ---------- Escaleras ----------
+  for (const e of nivel.escaleras) {
+    const [dx, dz] = e.d;
+    const grupo = new THREE.Group();
+    grupo.position.set(e.x, 0, e.z);
+    grupo.rotation.y = Math.atan2(-dz, dx); // el eje x local apunta hacia `dir`
+    escena.add(grupo);
+
+    // avance = distancia desde el pie; el ancho crece hacia +z local
+    const bloque = (largo, altura, avance) => {
+      const m = new THREE.Mesh(cajaRepetida(largo, altura, e.ancho), mat.piso);
+      m.position.set(avance, altura / 2, (e.ancho - 1) / 2);
+      grupo.add(m);
+      return m;
+    };
+
+    if (e.descanso > 0) bloque(e.descanso, e.alto, e.largo + e.descanso / 2);
+    if (e.tipo === 'rampa') {
+      const rampa = bloque(Math.hypot(e.largo, e.alto), 0.05, e.largo / 2);
+      rampa.position.y = e.alto / 2 - 0.025;
+      rampa.rotation.z = Math.atan2(e.alto, e.largo);
+    } else {
+      const huella = e.largo / e.pasos;
+      for (let i = 0; i < e.pasos; i++) bloque(huella, ((i + 1) * e.alto) / e.pasos, huella * (i + 0.5));
+    }
+  }
+
+  // ---------- Puentes ----------
+  for (const p of nivel.puentes) {
+    const grosor = 0.12;
+    const w = p.x1 - p.x0, d = p.z1 - p.z0;
+    const tablero = new THREE.Mesh(cajaRepetida(w, grosor, d), mat.piso);
+    tablero.position.set((p.x0 + p.x1) / 2, p.alto - grosor / 2, (p.z0 + p.z1) / 2);
+    escena.add(tablero);
+  }
+
+  // ---------- Luces ----------
+  for (const l of nivel.datos.luces ?? []) {
+    const luz = new THREE.PointLight(l.color, l.intensidad, 11, 1.4);
+    luz.position.set(l.x, H - 0.3, l.z);
+    escena.add(luz);
+  }
+}
