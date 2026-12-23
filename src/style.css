@@ -37,11 +37,25 @@ canvas {
   position: absolute;
   right: -16px;
   bottom: calc(var(--alto-barra) - 4px);
-  width: calc(240px * var(--escala));
-  height: calc(144px * var(--escala));
+  width: calc(var(--ancho, 240) * 1px * var(--escala));
+  height: calc(var(--alto, 144) * 1px * var(--escala));
   background-size: 200% 100%;
   background-repeat: no-repeat;
   image-rendering: pixelated;
+}
+
+/* La mano libre: igual que el arma, pero pegada al borde izquierdo */
+#hud .mano {
+  position: absolute;
+  left: -16px;
+  bottom: calc(var(--alto-barra) - 4px);
+  width: calc(150px * var(--escala));
+  height: calc(150px * var(--escala));
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+}
+#hud .mano[hidden] {
+  display: none;
 }
 
 /* ---------- Aviso (objeto recogido) ---------- */
@@ -241,6 +255,7 @@ canvas {
 
 /* Arma, mira y barra solo mientras se juega */
 body:not(.jugando) #hud .arma,
+body:not(.jugando) #hud .mano,
 body:not(.jugando) #hud .mira {
   visibility: hidden;
 }

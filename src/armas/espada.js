@@ -6,11 +6,43 @@ import { Arma } from './arma.js';
 
 const adelante = new THREE.Vector3();
 
+// Animaciones: [hasta qué segundo, cuadro de la hoja]
+const SACAR = [[0.18, 5], [0.25, 6], [0.34, 7]];
+// se alza a la derecha y corta en diagonal hacia abajo a la izquierda
+const GOLPE = [[0.045, 1], [0.095, 2], [0.145, 3], [0.21, 4]];
+const FIN_GOLPE = 0.21, REGRESO = 0.2; // al terminar vuelve a subir desde abajo
+const ENCENDIDO = 0.18;                // segundo en que brotan las hojas
+
+const cuadroEn = (animacion, t) => animacion.find(([hasta]) => t < hasta)?.[1] ?? 0;
+
 export class Espada extends Arma {
   constructor(id, def, camara) {
     super(id, def, camara);
     this.yaGolpeo = true; // que no golpee al sacarla
+    this.desdeSacar = 99;
     this.cortados = new Set(); // enemigos ya heridos en esta embestida
+  }
+
+  alSacar() {
+    this.desdeSacar = 0;
+    this.desdeDisparo = this.desdeEspecial = 99; // que no siga un golpe anterior
+    this.yaGolpeo = true;
+  }
+
+  /** Mientras se saca: al encenderse, zumbido y destello verde. */
+  enReposo(dt, ctx) {
+    super.enReposo(dt, ctx);
+    this.enfriamiento -= dt; // la espera también corre mientras la sacas
+    const antes = this.desdeSacar;
+    this.desdeSacar += dt;
+    if (antes < ENCENDIDO && this.desdeSacar >= ENCENDIDO) {
+      ctx.sfx.encenderEspada();
+      this.destello(ctx, 0x40ffa0, 5);
+    }
+  }
+
+  alGuardar() {
+    this.desdeSacar = 99; // guardada a medias: que no se encienda sola
   }
 
   /** El daño se aplica en actualizar(), cuando la hoja "llega" (momentoGolpe). */
@@ -21,6 +53,7 @@ export class Espada extends Arma {
   }
 
   actualizar(dt, entrada, ctx) {
+    this.desdeSacar += dt;
     super.actualizar(dt, entrada, ctx);
     if (this.desdeEspecial <= this.def.especial.duracion + dt) this.cortarAlPasar(ctx);
     if (!this.yaGolpeo && this.desdeDisparo >= this.def.momentoGolpe) {
@@ -93,13 +126,28 @@ export class Espada extends Arma {
     ctx.hacerRuido(yo, d.ruido);
   }
 
-  /** 3 cuadros: golpe A (0–0.1 s), golpe B (0.1–0.22 s), reposo. */
-  get cuadro() {
-    if (this.ocupada) return 2; // hoja extendida
-    if (this.desdeDisparo < 0.1) return 1;
-    if (this.desdeDisparo < 0.22) return 2;
-    return 0;
+  /** Reloj del golpe. La embestida usa el mismo corte, pero ya con la hoja en alto. */
+  get tiempoGolpe() {
+    const embistiendo = this.desdeEspecial <= this.desdeDisparo;
+    return this.desdeDisparo + (embistiendo ? GOLPE[0][0] : 0);
   }
 
-  get retroceso() { return 0; }
+  get cuadro() {
+    if (this.tiempoGolpe < FIN_GOLPE) return cuadroEn(GOLPE, this.tiempoGolpe);
+    // si un click interrumpió la animación de sacar, manda el golpe
+    return this.desdeDisparo < this.desdeSacar ? 0 : cuadroEn(SACAR, this.desdeSacar);
+  }
+
+  /** Tras el corte la hoja salió por abajo: vuelve a subir frenando. */
+  get retroceso() {
+    const t = (this.tiempoGolpe - FIN_GOLPE) / REGRESO;
+    return t < 0 || t >= 1 ? 0 : innerHeight * 0.45 * (1 - t) ** 2;
+  }
+
+  /** La mano libre asoma tras el encendido y, en cada golpe, se recoge un poco. */
+  get bajadaMano() {
+    const sale = Math.min(1, Math.max(0, (this.desdeSacar - ENCENDIDO) / 0.25));
+    const g = this.tiempoGolpe / (FIN_GOLPE + REGRESO);
+    return (1 - sale) ** 2 + (g < 1 ? Math.sin(g * Math.PI) * 0.3 : 0);
+  }
 }

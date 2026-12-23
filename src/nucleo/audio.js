@@ -153,6 +153,11 @@ export const sfx = {
     tono({ tipo: 'sawtooth', desde: 260, hasta: 700, dur: 0.14, vol: 0.14 });
     ruido({ dur: 0.14, vol: 0.12, desde: 6000, hasta: 1500 });
   },
+  encenderEspada() {
+    ruido({ dur: 0.18, vol: 0.2, desde: 7000, hasta: 1200 });                       // chasquido
+    tono({ tipo: 'sawtooth', desde: 140, hasta: 620, dur: 0.22, vol: 0.16 });       // sube
+    tono({ tipo: 'sine', desde: 330, hasta: 300, dur: 0.4, vol: 0.12, retardo: 0.12 }); // zumbido
+  },
   impactoEspada() {
     tono({ tipo: 'square', desde: 180, hasta: 70, dur: 0.12, vol: 0.25 });
     ruido({ dur: 0.1, vol: 0.25, desde: 3000, hasta: 400 });

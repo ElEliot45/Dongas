@@ -1,8 +1,12 @@
 // Interfaz en HTML sobre el canvas: arma en primera persona, mira, barra de
 // estado (salud, munición, ranuras de armas, hostiles), avisos, destello de
 // daño y pantallas (inicio, pausa, muerte, victoria).
+import { asset } from '../config.js';
+
 const ICONOS = 8; // cuadros de objetos.png
-const PUNTA_ARMA = [38 / 160, 40 / 96]; // punta del cañón dentro del cuadro (unidades de diseño 160x96)
+// Boca del cañón, en píxeles del sprite desde la esquina inferior derecha del cuadro
+// (todas las hojas comparten esa esquina). Es W - PUNTA[0], H - PUNTA[1] en tools/arsenal.mjs.
+const PUNTA_ARMA = [240 - 70, 144 - 62];
 
 /** background-position para ver el cuadro i de una hoja de N: p = i / (N − 1). */
 const posicionCuadro = (i, n) => `${n > 1 ? (i / (n - 1)) * 100 : 0}% 0`;
@@ -18,6 +22,7 @@ export class Hud {
     raiz.innerHTML = `
       <div class="danio"></div>
       <div class="mira"></div>
+      <div class="mano" hidden></div>
       <div class="arma"></div>
       <div class="aviso" data-aviso></div>
       <div class="barra">
@@ -47,6 +52,7 @@ export class Hud {
     this.el = {
       danio: $('.danio'),
       arma: $('.arma'),
+      mano: $('.mano'),
       aviso: $('[data-aviso]'),
       vida: $('[data-vida]'),
       etiquetaMunicion: $('[data-etiqueta-municion]'),
@@ -65,23 +71,29 @@ export class Hud {
     this.cuadrosArma = 2;
     this.ultimo = {};
 
-    const escalar = () => raiz.style.setProperty('--escala', Math.max(2, Math.round(innerHeight / 270)));
+    const escalar = () => {
+      this.escala = Math.max(2, Math.round(innerHeight / 270));
+      raiz.style.setProperty('--escala', this.escala);
+    };
     escalar();
     addEventListener('resize', escalar);
+
+    // precarga las hojas: así la primera vez que sacas un arma no parpadea
+    this.precarga = ranuras.map((r) => Object.assign(new Image(), { src: asset(r.hoja) }));
+    for (const r of ranuras) if (r.manoLibre) this.precarga.push(Object.assign(new Image(), { src: asset(r.manoLibre) }));
   }
 
   /**
    * Punta de las armas en pantalla, en píxeles (sin el balanceo). Todas las
-   * hojas apuntan al mismo punto del cuadro: PUNTA_ARMA, en fracción del cuadro
-   * (ver tools/arsenal.mjs). Lee el tamaño ya maquetado, así que la escala del
+   * hojas apuntan al mismo punto, PUNTA_ARMA (ver tools/arsenal.mjs). Lee el tamaño ya maquetado, así que la escala del
    * HUD debe estar al día (este listener de resize va antes que el de main.js).
    */
   puntaArma() {
     const a = this.el.arma;
     if (!a.offsetWidth) return null;
     return {
-      x: a.offsetLeft + PUNTA_ARMA[0] * a.offsetWidth,
-      y: a.offsetTop + PUNTA_ARMA[1] * a.offsetHeight,
+      x: a.offsetLeft + a.offsetWidth - PUNTA_ARMA[0] * this.escala,
+      y: a.offsetTop + a.offsetHeight - PUNTA_ARMA[1] * this.escala,
     };
   }
 
@@ -92,8 +104,13 @@ export class Hud {
     aplicar(valor);
   }
 
-  /** Cambia la hoja del arma en pantalla. */
-  cambiarArma(url, cuadros) {
+  /** Cambia la hoja del arma en pantalla. `tamano` = píxeles de cada
+   * cuadro; `urlMano` = sprite de la mano libre, si el arma la muestra. */
+  cambiarArma(url, cuadros, [ancho, alto] = [240, 144], urlMano = null) {
+    this.el.mano.hidden = !urlMano;
+    if (urlMano) this.el.mano.style.backgroundImage = `url('${urlMano}')`;
+    this.el.arma.style.setProperty('--ancho', ancho);
+    this.el.arma.style.setProperty('--alto', alto);
     this.cuadrosArma = cuadros;
     this.el.arma.style.backgroundImage = `url('${url}')`;
     this.el.arma.style.backgroundSize = `${cuadros * 100}% 100%`;
@@ -138,6 +155,11 @@ export class Hud {
       this.el.arma.style.backgroundPosition = posicionCuadro(arma.cuadro, this.cuadrosArma);
       this.el.arma.style.transform = `translate(${x}px, ${y}px)`;
     });
+
+    if (!this.el.mano.hidden) {
+      const mx = Math.round(arma.manoX), my = Math.round(arma.manoY);
+      this.poner('mano', `${mx}|${my}`, () => (this.el.mano.style.transform = `translate(${mx}px, ${my}px)`));
+    }
 
     this.intensidadDanio = Math.max(0, this.intensidadDanio - dt * 2.5);
     this.poner('danio', this.intensidadDanio.toFixed(2), (v) => (this.el.danio.style.opacity = v));

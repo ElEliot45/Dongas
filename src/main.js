@@ -191,7 +191,8 @@ async function iniciar() {
     // el HUD cambia de hoja cuando el inventario cambia de arma (con el arma abajo)
     if (armaEnPantalla !== inventario.actual) {
       armaEnPantalla = inventario.actual;
-      hud.cambiarArma(asset(ARMAS[armaEnPantalla].hoja), ARMAS[armaEnPantalla].cuadros);
+      const { hoja, cuadros, tamano, manoLibre } = ARMAS[armaEnPantalla];
+      hud.cambiarArma(asset(hoja), cuadros, tamano, manoLibre && asset(manoLibre));
     }
     const arma = inventario.arma;
     if (bocaPendiente) medirBoca();
@@ -205,6 +206,10 @@ async function iniciar() {
         bobX: Math.sin(jugador.fase) * 14 * jugador.balanceo,
         bobY: Math.abs(Math.cos(jugador.fase)) * 10 * jugador.balanceo + arma.retroceso
           + inventario.desplazamiento * 450,
+        // la mano libre se balancea al revés que el arma, como al caminar
+        manoX: -Math.sin(jugador.fase) * 10 * jugador.balanceo,
+        manoY: Math.abs(Math.sin(jugador.fase)) * 12 * jugador.balanceo
+          + Math.max(arma.bajadaMano, inventario.desplazamiento) * innerHeight * 0.6,
       },
     });
 

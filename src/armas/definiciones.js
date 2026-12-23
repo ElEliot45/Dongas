@@ -12,6 +12,7 @@ export const MUNICION = {
 /**
  * `ranura` = tecla 1..5 · `icono` = cuadro en objetos.png
  * `hoja` = sprite del HUD · `cuadros` = cuadros de esa hoja
+ * `tamano` = píxeles de cada cuadro (por defecto 240x144) · `duracionSacar` = segundos
  * `municion` = tipo que gasta (null = no gasta) · `costo` = cuánta por disparo
  * `municionInicial` = la que trae el arma al recogerla
  * `especial` = ataque del click derecho (su `costo` va en la misma munición)
@@ -51,9 +52,11 @@ export const ARMAS = {
     especial: { cadencia: 1.6, costo: 4, cohetes: 4, apertura: grados(1.5), autodanio: 0.2, falta: 'Faltan cohetes' },
   },
   espada: {
-    nombre: 'Hoja gemela', ranura: 5, icono: 4, hoja: 'armas/espada.png', cuadros: 3,
+    nombre: 'Hoja gemela', ranura: 5, icono: 4, hoja: 'armas/espada.png', cuadros: 8, tamano: [400, 256],
+    manoLibre: 'armas/mano_libre.png', // el otro tentáculo, a la izquierda de la pantalla
+    duracionSacar: 0.5, // se enciende al sacarla (con click se interrumpe)
     municion: null, costo: 0, cadencia: 0.45,
-    alcance: 1.5, anguloMedio: grados(60), danio: [40, 55], momentoGolpe: 0.1, ruido: 6,
+    alcance: 1.5, anguloMedio: grados(60), danio: [40, 55], momentoGolpe: 0.13, ruido: 6,
     // embestida: velocidad = distancia / duracion
     especial: { cadencia: 1.2, distancia: 4, duracion: 0.22, danio: [80, 100], alcance: 0.8, ruido: 10 },
   },

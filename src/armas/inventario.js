@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { ARMAS, MUNICION, ORDEN } from './definiciones.js';
 
 const DURACION_CAMBIO = 0.15; // segundos de cada fase (bajar / subir)
+const SACAR_MINIMO = 0.3;     // desde aquí, un click interrumpe la animación de sacar
 const suave = (t) => t * t * (3 - 2 * t); // smoothstep
 const mod = (a, n) => ((a % n) + n) % n;  // módulo que funciona con negativos
 
@@ -27,6 +28,12 @@ export class Inventario {
 
   get arma() { return this.armas[this.actual]; }
   get def() { return ARMAS[this.actual]; }
+
+  /** Segundos que tarda en sacarse el arma actual (la espada tiene su propia animación). */
+  get duracionSacar() { return this.def.duracionSacar ?? DURACION_CAMBIO; }
+
+  /** Subida del arma, 0..1: siempre dura DURACION_CAMBIO, aunque la animación siga. */
+  get subida() { return Math.min(1, (this.t * this.duracionSacar) / DURACION_CAMBIO); }
 
   hay(tipo, cantidad) {
     return tipo === null || this.municion[tipo] >= cantidad;
@@ -62,8 +69,8 @@ export class Inventario {
       this.t = 0;
     } else if (this.fase === 'subiendo' && this.pendiente) {
       // estaba subiendo la anterior: baja desde donde está
+      this.t = 1 - this.subida;
       this.fase = 'bajando';
-      this.t = 1 - this.t;
     }
   }
 
@@ -89,10 +96,12 @@ export class Inventario {
         this.pendiente = null;
         this.fase = 'subiendo';
         this.t = 0;
+        this.arma.alSacar(ctx);
       }
     } else if (this.fase === 'subiendo') {
-      this.t += dt / DURACION_CAMBIO;
-      if (this.t >= 1) {
+      this.t += dt / this.duracionSacar;
+      const interrumpe = (entrada.disparando || entrada.especialPulsado) && this.t * this.duracionSacar >= SACAR_MINIMO;
+      if (this.t >= 1 || interrumpe) {
         this.t = 0;
         this.fase = 'lista';
       }
@@ -111,7 +120,7 @@ export class Inventario {
   /** 0 = arma en su sitio, 1 = totalmente abajo (fuera de pantalla). */
   get desplazamiento() {
     if (this.fase === 'bajando') return suave(Math.min(this.t, 1));
-    if (this.fase === 'subiendo') return 1 - suave(Math.min(this.t, 1));
+    if (this.fase === 'subiendo') return 1 - suave(this.subida);
     return 0;
   }
 

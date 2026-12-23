@@ -6,11 +6,11 @@
 > abajo:
 > - La **escopeta es de doble cañón**: cada disparo usa 2 cartuchos (7 perdigones por
 >   cañón, o un solo cañón si te queda 1 cartucho) y se abre para recargar (cuadro 2).
-> - La espada es la **Hoja gemela**, estilo katar: se agarra por una barra en el centro de
->   un marco ancho y sus dos filos de energía verde se juntan en una sola punta. Además del
+> - La espada es la **Hoja gemela**: dos hojas planas de energía verde, con bisel, separadas
+>   por una ranura, y un agarre corto atravesado entre sus dos cuernos. Además del
 >   cono de daño, **desvía el plasma enemigo** (`proyectiles.desviarEnCono`).
-> - Las armas se ven **desde la derecha**: el HUD coloca el cuadro un poco a la izquierda
->   del centro (`style.css`, `#hud .arma`) y el láser sale de una boca desplazada a la derecha.
+> - Las armas **entran por la esquina inferior derecha** y muestran el costado izquierdo y la
+>   parte de arriba (modelos 3D de `tools/arsenal.mjs`). El láser sale de la boca del sprite.
 > - Cada arma llama a `ctx.alDisparar(id, datos)` al disparar (gancho para el multijugador).
 
 Esta guía te lleva paso a paso para pasar del blaster solo a un arsenal de 5 armas:

@@ -25,12 +25,12 @@ Dongas/
 ├─ tools/                       Scripts de Node (no forman parte del juego)
 │  ├─ generar-assets.mjs        Dibuja todas las texturas/sprites → public/assets
 │  ├─ enemigos.mjs              Legionario y Trasgo
-│  ├─ arsenal.mjs               Las 5 armas (vistas desde la derecha, sostenidas por tentáculos), objetos, efectos
+│  ├─ arsenal.mjs               Las 5 armas (modeladas en 3D con lib/escena3d.mjs, sostenidas por tentáculos), objetos, efectos
 │  └─ lib/                      raster.mjs (dibujo + PNG), sombreado.mjs (esfera, cilindro…)
 ├─ public/assets/               Assets servidos tal cual (reemplázalos por arte propio)
 │  ├─ texturas/                 pared, pared_panel(+emisivo), piso, techo(+emisivo), ventana
 │  ├─ sprites/                  centinela, bruto (5 cuadros de 64x64), plasma, objetos, explosión…
-│  ├─ armas/                    blaster, escopeta, laser, lanzacohetes, espada (cuadros de 240x144, entran por la esquina derecha)
+│  ├─ armas/                    blaster, escopeta, laser, lanzacohetes, espada (cuadros de 240x144, la espada 400x256; entran por la esquina derecha)
 │  └─ cielo/                    nebulosa (panorama), planeta
 └─ src/
    ├─ main.js                   Arranque, estados del juego y bucle principal

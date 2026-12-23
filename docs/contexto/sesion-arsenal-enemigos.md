@@ -21,9 +21,10 @@ arriba con las diferencias entre la guía y lo implementado.
   plataformas y escalones (avanza a pasos de 0.2 y afina con búsqueda binaria).
 - Escopeta de **doble cañón** (perdigones en cono, se abre para recargar).
   Láser continuo (cinta que mira a la cámara). Lanzacohetes (daño por área
-  `D·(1 − d/R)`). Espada **"Hoja gemela"**: diseño propio estilo katar, con el
-  agarre en una barra transversal en medio de un marco ancho y dos filos de
-  energía que se juntan en una punta. Golpea en un cono (producto punto) y
+  `D·(1 − d/R)`). Espada **"Hoja gemela"**: diseño propio con
+  dos hojas planas de energía verde (bisel, diente y una más larga que la otra) y
+  un agarre corto atravesado entre sus cuernos (`SILUETA` en `tools/arsenal.mjs`).
+  Golpea en un cono (producto punto) y
   devuelve el plasma enemigo.
 - `src/entidades/explosiones.js`, `src/entidades/objetos.js` (objetos que flotan
   y se recogen; también son los iconos del inventario).
@@ -31,14 +32,21 @@ arriba con las diferencias entre la guía y lo implementado.
 ## 2. Sprites de las armas (`tools/arsenal.mjs`)
 
 - Todo es procedural (Node, clase `Raster`). `npm run assets` regenera los PNG.
-- Las armas se ven **desde la derecha** y **entran por la esquina inferior
-  derecha**. El cuadro va pegado al borde derecho de la pantalla. Cada cuadro
-  mide 240x144.
-- Se dibuja en "unidades de diseño" (160x96) multiplicadas por `S = 1.5`.
-  `eje(A, B, anchoA, anchoB)` describe el arma en coordenadas (t, s): t va de
-  la culata (0) a la boca (1) y s a lo ancho, con perspectiva.
-- **La boca no se ve de frente**: miras a lo largo del cañón, así que termina en
-  un corte, sin agujero.
+- Las armas **entran por la esquina inferior derecha** y se les ven el **costado
+  izquierdo y la parte de arriba**, en perspectiva. El cuadro va pegado al borde
+  derecho de la pantalla. Cada cuadro mide 240x144,
+  salvo la espada: 400x256 (`tamano` en definiciones.js), para que el corte cruce la pantalla.
+- Cada arma es un modelo 3D sencillo (prismas y esferas, en cm) que dibuja
+  `tools/lib/escena3d.mjs`. Coordenadas [a, h, l]: a lo largo del cañón (0 = boca,
+  negativo = culata), altura, y hacia la izquierda.
+- `CAMARA` y `POSE` fijan el ángulo de todas las armas de fuego a la vez
+  (guiñada 21°, cabeceo 8°). La espada tiene sus poses en `POSES_ESPADA`.
+- Animaciones de la espada (tiempos en `SACAR` y `GOLPE`, `src/armas/espada.js`): al
+  sacarla aparece apagada y se enciende (0.5 s, un click la interrumpe desde 0.3 s); el
+  golpe va de arriba a la derecha a abajo a la izquierda y regresa subiendo desde abajo.
+- Con la espada se ve también la **mano libre** (`manoLibre` en definiciones.js): otro
+  tentáculo en pinza, pegado al borde izquierdo. Es un solo cuadro; lo mueve el HUD.
+- **La boca no se ve de frente**: apunta lejos de ti, y el fogonazo va detrás.
 - Las "manos" son **un solo tentáculo verde por mano** (curvas de Bézier con
   ventosas). El lanzacohetes es futurista, de 4 tubos (2x2).
 - Todas las armas apuntan a la misma punta del cuadro (`PUNTA_ARMA` en

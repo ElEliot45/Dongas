@@ -103,11 +103,17 @@ export class Arma {
     return this.desdeDisparo < 0.08 ? 8 : 0;
   }
 
+  /** Cuánto está bajada la mano libre (0 = a la vista, 1 = fuera). Solo con `manoLibre`. */
+  get bajadaMano() { return 0; }
+
   /** Cada frame en que el arma no está lista en la mano: solo avanzan sus relojes. */
   enReposo(dt, ctx) {
     this.desdeDisparo += dt;
     this.desdeEspecial += dt;
   }
+
+  /** Se llama al empezar a sacar el arma. */
+  alSacar(ctx) {}
 
   /** Se llama al guardar el arma (el láser apaga su rayo aquí). */
   alGuardar() {}
