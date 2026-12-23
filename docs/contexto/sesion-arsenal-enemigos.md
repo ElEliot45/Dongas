@@ -45,7 +45,10 @@ arriba con las diferencias entre la guía y lo implementado.
   sacarla aparece apagada y se enciende (0.5 s, un click la interrumpe desde 0.3 s); el
   golpe va de arriba a la derecha a abajo a la izquierda y regresa subiendo desde abajo.
 - Con la espada se ve también la **mano libre** (`manoLibre` en definiciones.js): otro
-  tentáculo en pinza, pegado al borde izquierdo. Es un solo cuadro; lo mueve el HUD.
+  tentáculo, pegado al borde izquierdo y con el ángulo de la espada en espejo. Es un solo
+  cuadro; lo mueve el HUD.
+- Balanceo al caminar de todas las armas: `src/ui/balanceo.js` (vaivén, giro, estirón y
+  un resorte). `BOCA` lo sigue, así que los rayos salen siempre de la boca.
 - **La boca no se ve de frente**: apunta lejos de ti, y el fogonazo va detrás.
 - Las "manos" son **un solo tentáculo verde por mano** (curvas de Bézier con
   ventosas). El lanzacohetes es futurista, de 4 tubos (2x2).

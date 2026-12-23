@@ -11,6 +11,10 @@ const PUNTA_ARMA = [240 - 70, 144 - 62];
 /** background-position para ver el cuadro i de una hoja de N: p = i / (N − 1). */
 const posicionCuadro = (i, n) => `${n > 1 ? (i / (n - 1)) * 100 : 0}% 0`;
 
+/** CSS del balanceo (ver balanceo.js) más lo que esté bajado el sprite, en píxeles. */
+const transformacion = (b, bajada) =>
+  `translate(${b.x.toFixed(1)}px, ${(b.y + bajada).toFixed(1)}px) rotate(${b.giro.toFixed(2)}deg) scaleY(${b.estiron.toFixed(4)})`;
+
 export class Hud {
   /**
    * @param ranuras  [{ id, ranura, icono }] en orden de tecla
@@ -84,7 +88,7 @@ export class Hud {
   }
 
   /**
-   * Punta de las armas en pantalla, en píxeles (sin el balanceo). Todas las
+   * Punta de las armas en pantalla, en píxeles (sin el balanceo), y el `pivote` sobre el que gira el cuadro. Todas las
    * hojas apuntan al mismo punto, PUNTA_ARMA (ver tools/arsenal.mjs). Lee el tamaño ya maquetado, así que la escala del
    * HUD debe estar al día (este listener de resize va antes que el de main.js).
    */
@@ -94,6 +98,7 @@ export class Hud {
     return {
       x: a.offsetLeft + a.offsetWidth - PUNTA_ARMA[0] * this.escala,
       y: a.offsetTop + a.offsetHeight - PUNTA_ARMA[1] * this.escala,
+      pivote: { x: a.offsetLeft + a.offsetWidth, y: a.offsetTop + a.offsetHeight },
     };
   }
 
@@ -114,7 +119,7 @@ export class Hud {
     this.cuadrosArma = cuadros;
     this.el.arma.style.backgroundImage = `url('${url}')`;
     this.el.arma.style.backgroundSize = `${cuadros * 100}% 100%`;
-    this.ultimo.arma = null; // fuerza a redibujar
+    this.ultimo.cuadroArma = null; // fuerza a redibujar
   }
 
   /**
@@ -150,15 +155,11 @@ export class Hud {
     });
     this.poner('enemigos', enemigos, (v) => (this.el.enemigos.textContent = v));
 
-    const x = Math.round(arma.bobX), y = Math.round(arma.bobY);
-    this.poner('arma', `${arma.cuadro}|${x}|${y}`, () => {
-      this.el.arma.style.backgroundPosition = posicionCuadro(arma.cuadro, this.cuadrosArma);
-      this.el.arma.style.transform = `translate(${x}px, ${y}px)`;
-    });
+    this.poner('cuadroArma', arma.cuadro, () => (this.el.arma.style.backgroundPosition = posicionCuadro(arma.cuadro, this.cuadrosArma)));
+    this.poner('arma', transformacion(arma.balanceo, arma.bajada), (v) => (this.el.arma.style.transform = v));
 
     if (!this.el.mano.hidden) {
-      const mx = Math.round(arma.manoX), my = Math.round(arma.manoY);
-      this.poner('mano', `${mx}|${my}`, () => (this.el.mano.style.transform = `translate(${mx}px, ${my}px)`));
+      this.poner('mano', transformacion(arma.balanceoMano, arma.bajadaMano), (v) => (this.el.mano.style.transform = v));
     }
 
     this.intensidadDanio = Math.max(0, this.intensidadDanio - dt * 2.5);

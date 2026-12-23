@@ -40,6 +40,7 @@ canvas {
   width: calc(var(--ancho, 240) * 1px * var(--escala));
   height: calc(var(--alto, 144) * 1px * var(--escala));
   background-size: 200% 100%;
+  transform-origin: 100% 100%; /* pivote del balanceo: la esquina por donde entra */
   background-repeat: no-repeat;
   image-rendering: pixelated;
 }
@@ -52,6 +53,7 @@ canvas {
   width: calc(150px * var(--escala));
   height: calc(150px * var(--escala));
   background-size: 100% 100%;
+  transform-origin: 0 100%;
   image-rendering: pixelated;
 }
 #hud .mano[hidden] {

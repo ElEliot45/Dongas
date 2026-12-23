@@ -17,6 +17,7 @@ import { Objetos } from './entidades/objetos.js';
 import { ARMAS, ORDEN } from './armas/definiciones.js';
 import { Inventario } from './armas/inventario.js';
 import { colocarBoca } from './armas/arma.js';
+import { Balanceo, moverPunto } from './ui/balanceo.js';
 import { Blaster } from './armas/blaster.js';
 import { Escopeta } from './armas/escopeta.js';
 import { Laser } from './armas/laser.js';
@@ -144,11 +145,11 @@ async function iniciar() {
   // El arma va pegada al borde derecho: su punta (y de ahí los rayos) depende del
   // ancho. Se mide cuando el HUD ya está en pantalla (en el menú no tiene tamaño).
   let bocaPendiente = true;
+  let punta = null;
+  const balanceo = new Balanceo();
   function medirBoca() {
-    const punta = hud.puntaArma();
-    if (!punta) return;
-    colocarBoca(camara, punta.x, punta.y, innerWidth, innerHeight);
-    bocaPendiente = false;
+    punta = hud.puntaArma();
+    bocaPendiente = !punta;
   }
   addEventListener('resize', ajustarTamano);
   ajustarTamano();
@@ -196,6 +197,11 @@ async function iniciar() {
     }
     const arma = inventario.arma;
     if (bocaPendiente) medirBoca();
+    if (estado === 'jugando') balanceo.actualizar(dt, jugador.fase, jugador.balanceo, innerHeight);
+    if (punta) { // los rayos salen de la boca también mientras el arma se balancea
+      const p = moverPunto(punta, punta.pivote, balanceo.arma);
+      colocarBoca(camara, p.x, p.y, innerWidth, innerHeight);
+    }
     hud.actualizar(dt, {
       vida: jugador.vida,
       municion: inventario.lecturaMunicion,
@@ -203,13 +209,10 @@ async function iniciar() {
       enemigos: vivos(),
       arma: {
         cuadro: arma.cuadro,
-        bobX: Math.sin(jugador.fase) * 14 * jugador.balanceo,
-        bobY: Math.abs(Math.cos(jugador.fase)) * 10 * jugador.balanceo + arma.retroceso
-          + inventario.desplazamiento * 450,
-        // la mano libre se balancea al revés que el arma, como al caminar
-        manoX: -Math.sin(jugador.fase) * 10 * jugador.balanceo,
-        manoY: Math.abs(Math.sin(jugador.fase)) * 12 * jugador.balanceo
-          + Math.max(arma.bajadaMano, inventario.desplazamiento) * innerHeight * 0.6,
+        balanceo: balanceo.arma,
+        bajada: arma.retroceso + inventario.desplazamiento * 450,
+        balanceoMano: balanceo.mano,
+        bajadaMano: Math.max(arma.bajadaMano, inventario.desplazamiento) * innerHeight * 0.6,
       },
     });
 

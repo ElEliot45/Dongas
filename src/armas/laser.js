@@ -94,7 +94,7 @@ export class Laser extends Arma {
     if (this.carga === 0) this.pulso = 0;
     this.carga += dt / e.tiempoCarga;
     this.orbe.visible = true;
-    this.orbe.position.copy(BOCA); // BOCA cambia si cambia el tamaño de la ventana
+    this.orbe.position.copy(BOCA); // BOCA se mueve con el balanceo del arma
     this.orbe.scale.setScalar(0.3 + this.carga * 1.2 + Math.random() * 0.15);
     this.destello(ctx, 0xff3c8c, this.carga * 4);
     this.pulso -= dt;

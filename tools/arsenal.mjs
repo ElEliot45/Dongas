@@ -406,7 +406,7 @@ function espada(f) {
 
 /**
  * La otra mano, libre: un tentáculo que sube desde la esquina inferior izquierda
- * y se abre en pinza hacia el centro. Un solo cuadro de 150x150, pegado al borde
+ * y apunta hacia el fondo, con el mismo ángulo que la espada pero en espejo. Un solo cuadro de 150x150, pegado al borde
  * izquierdo de la pantalla; el balanceo y los gestos los hace el HUD al moverlo.
  */
 function manoLibre() {
@@ -415,15 +415,10 @@ function manoLibre() {
     .colocar({ guinada: 0, cabeceo: 0, pixel: centro, prof: 20 });
   // punto del dibujo (en píxeles del cuadro) a la distancia z de la cámara
   const P = (x, y, z) => e.aLocal([((x - centro[0]) * z) / e.foco, (-(y - centro[1]) * z) / e.foco, z]);
-  const palma = P(50, 84, 19);
-  // pulgar: corto, cierra la pinza por abajo
-  tentaculo(e, [[palma, P(68, 104, 19), P(94, 108, 20), P(104, 84, 21)]], 1.4, 0.5, [-0.95, 0.65, -0.3]);
-  // brazo y dedo largo: sube, se arquea y baja la punta
   tentaculo(e, [
-    [P(-6, 176, 14), P(14, 140, 15), P(34, 116, 17), palma],
-    [palma, P(62, 58, 20), P(66, 30, 21), P(92, 28, 22)],
-    [P(92, 28, 22), P(112, 27, 22.5), P(124, 40, 23), P(116, 56, 23)],
-  ], 2.2, 0.5, [-0.95, -0.25, -0.75]);
+    [P(-10, 176, 13), P(4, 136, 15), P(20, 108, 18), P(48, 94, 22)],
+    [P(48, 94, 22), P(72, 82, 26), P(90, 74, 31), P(108, 58, 36)],
+  ], 2, 0.4, [-0.1, 0.1, -1.05]);
   return e.raster(CONTORNO);
 }
 
