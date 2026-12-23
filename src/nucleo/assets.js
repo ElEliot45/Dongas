@@ -5,7 +5,7 @@ import { asset } from '../config.js';
 
 const cargador = new THREE.TextureLoader();
 
-async function textura(ruta, { repetir = false, pixelado = true, mipmaps = true } = {}) {
+export async function textura(ruta, { repetir = false, pixelado = true, mipmaps = true } = {}) {
   const t = await cargador.loadAsync(asset(ruta));
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = pixelado ? THREE.NearestFilter : THREE.LinearFilter;

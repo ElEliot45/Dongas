@@ -59,13 +59,15 @@ const PANELES = {
 export class Menu {
   /**
    * @param op.lugar         texto bajo el título
-   * @param op.mapas         los que se pueden elegir; sin ellos, "Jugar" empieza directamente
+   * @param op.mapas         los que se pueden elegir; null si ya estás en una sala ("Jugar" empieza directamente)
    * @param op.jugar         (mapa?) empezar en ese mapa, o continuar la partida
    * @param op.salir         abandonar la partida
-   * @param op.multijugador  ({ sala, modo?, nombre }) → entrar a una sala
+   * @param op.copiar        copiar el enlace de la sala
+   * @param op.multijugador  ({ sala, modo?, mapa?, nombre }) → entrar a una sala
    */
-  constructor({ lugar, mapas, jugar, salir, multijugador }) {
-    this.acciones = { jugar, salir };
+  constructor({ lugar, mapas, jugar, salir, copiar, multijugador }) {
+    this.acciones = { jugar, salir, copiar };
+    this.modo = null; // modo de la sala que se está creando, mientras eliges su mapa
     this.mapas = mapas;
     this.multijugador = multijugador;
     this.raiz = 'principal'; // panel al que regresa "Volver"
@@ -78,10 +80,13 @@ export class Menu {
       ${Object.entries(PANELES).map(([id, html]) => `<nav data-id="${id}" hidden>${html}</nav>`).join('')}
       <p class="aviso" role="status"></p>`;
     this.el.querySelector('h1').append(dibujarTitulo('DONGAS'));
-    this.el.querySelector('header p').textContent = lugar;
+    this.lugar(lugar);
     if (mapas) {
       this.el.querySelector('[data-id=principal] [data-accion=jugar]').outerHTML = '<button data-panel="mapas">Jugar</button>';
       this.el.querySelector('.mapas').append(...mapas.map((m, i) => this.tarjeta(m, i)));
+    } else {
+      this.el.querySelector('[data-panel=multijugador]').outerHTML =
+        '<button data-accion="copiar">Copiar enlace de la sala</button><button data-accion="salir">Salir de la sala</button>';
     }
     document.body.append(this.el);
 
@@ -106,6 +111,11 @@ export class Menu {
     return boton;
   }
 
+  /** Texto bajo el título. */
+  lugar(texto) {
+    this.el.querySelector('header p').textContent = texto;
+  }
+
   campo(nombre) {
     return this.el.querySelector(`[name=${nombre}]`).value.trim();
   }
@@ -117,19 +127,29 @@ export class Menu {
   alClick(boton) {
     if (!boton) return;
     const { accion, panel, crear, mapa } = boton.dataset;
-    if (mapa) {
-      this.el.querySelector('header p').textContent = this.mapas[mapa].nombre;
+    if (mapa && this.modo) {
+      this.entrarASala({ sala: 'crear', modo: this.modo, mapa: this.mapas[mapa].id });
+    } else if (mapa) {
+      this.lugar(this.mapas[mapa].nombre);
       this.acciones.jugar(this.mapas[mapa]);
     } else if (accion) this.acciones[accion]();
-    else if (panel) this.abrir(panel);
-    else if (crear) this.entrarASala({ sala: 'crear', modo: crear });
-    else if ('volver' in boton.dataset) this.abrir(this.raiz);
+    else if (panel) {
+      this.modo = null;
+      this.abrir(panel);
+    } else if (crear) { // falta elegir el mapa de la sala
+      this.modo = crear;
+      this.abrir('mapas');
+    } else if ('volver' in boton.dataset) this.volver();
+  }
+
+  volver() {
+    this.abrir(this.panel === 'mapas' && this.modo ? 'multijugador' : this.raiz);
   }
 
   /** Flechas para moverse; Enter ya activa el botón enfocado; Esc regresa. */
   alTeclear(e) {
     if (this.el.hidden) return;
-    if (e.code === 'Escape' && this.panel !== this.raiz) return this.abrir(this.raiz);
+    if (e.code === 'Escape' && this.panel !== this.raiz) return this.volver();
     const paso = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.code];
     if (!paso || (e.target.matches?.('input') && /Left|Right/.test(e.code))) return;
     e.preventDefault();

@@ -6,7 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Nivel } from '../src/mundo/nivel.js';
-import estacion from '../src/mundo/mapas/estacion.js';
+import { MAPAS } from '../src/mundo/mapas/index.js';
 import { codificar, decodificar, HZ, MODOS, RUTA } from '../src/red/protocolo.js';
 import { Sala } from './sala.js';
 
@@ -35,11 +35,11 @@ const http = createServer(async (req, res) => {
 });
 
 // ---------- Salas ----------
-const nivel = new Nivel(estacion); // solo se lee: lo comparten todas las salas
+const niveles = new Map(MAPAS.map((m) => [m.id, new Nivel(m)])); // solo se leen: los comparten todas las salas
 const salas = new Map();
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin I, L, O, 0, 1
 
-function crearSala(modo) {
+function crearSala(modo, nivel) {
   let codigo;
   do codigo = Array.from({ length: 5 }, () => LETRAS[randomInt(LETRAS.length)]).join('');
   while (salas.has(codigo));
@@ -77,8 +77,10 @@ wss.on('connection', (ws) => {
     }
     if (m.t === 'crear') {
       if (!MODOS.includes(m.modo)) return rechazar('Modo desconocido');
+      const nivel = niveles.get(m.mapa ?? 'estacion');
+      if (!nivel) return rechazar('Mapa desconocido');
       if (salas.size >= MAX_SALAS) return rechazar('Servidor lleno');
-      sala = crearSala(m.modo);
+      sala = crearSala(m.modo, nivel);
     } else if (m.t === 'unir') {
       sala = salas.get(String(m.sala).toUpperCase());
       if (!sala) return rechazar('Esa sala no existe');

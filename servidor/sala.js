@@ -1,6 +1,7 @@
 // Una partida: sus jugadores y las reglas que el servidor hace cumplir.
 import { ARMAS } from '../src/armas/definiciones.js';
 import { CONFIG } from '../src/config.js';
+import { COLORES } from '../src/red/colores.js';
 import { codificar, MAX_JUGADORES } from '../src/red/protocolo.js';
 
 const TOLERANCIA = 1.1;  // 10 % de margen
@@ -10,6 +11,7 @@ const { distancia, cadencia } = ARMAS.espada.especial;
 const VEL = (CONFIG.jugador.velocidadCorrer + distancia / cadencia) * TOLERANCIA;
 
 export class Sala {
+  /** @param nivel  el Nivel del mapa elegido (solo se lee) */
   constructor(codigo, modo, nivel) {
     this.codigo = codigo;
     this.modo = modo;
@@ -23,17 +25,19 @@ export class Sala {
 
   entrar(ws, nombre) {
     const { x, z, angulo } = this.nivel.inicio;
+    const usados = new Set([...this.jugadores.values()].map((o) => o.color));
+    const color = COLORES.findIndex((_, i) => !usados.has(i)); // siempre hay: caben tantos como colores
     const j = {
-      id: this.siguienteId++, ws, nombre,
+      id: this.siguienteId++, ws, nombre, color,
       x, y: 0, z, a: angulo,
       reserva: VEL * RESERVA_S, ultimo: performance.now(),
     };
     this.jugadores.set(j.id, j);
     ws.send(codificar('bienvenida', {
-      id: j.id, sala: this.codigo, modo: this.modo,
-      jugadores: [...this.jugadores.values()].map(({ id, nombre }) => ({ id, nombre })),
+      id: j.id, sala: this.codigo, modo: this.modo, mapa: this.nivel.datos.id,
+      jugadores: [...this.jugadores.values()].map(({ id, nombre, color }) => ({ id, nombre, color })),
     }));
-    this.difundir(codificar('entra', { id: j.id, nombre }), j.id);
+    this.difundir(codificar('entra', { id: j.id, nombre, color }), j.id);
     return j;
   }
 

@@ -7,7 +7,7 @@ enemigos, mapa, sprites) lo hizo otra sesión en paralelo y tiene sus propias no
 
 | Parte | Estado |
 |---|---|
-| Multijugador | **En pausa.** La base funciona en local; apagado en el menú |
+| Multijugador | Activo en el menú; por ahora solo se comparte el movimiento |
 | Menú principal y pausa | Terminado |
 | Salto | Terminado |
 | Ataques especiales (click derecho) | Terminado |
@@ -21,12 +21,14 @@ enemigos, mapa, sprites) lo hizo otra sesión en paralelo y tiene sus propias no
 
 ## 1. Multijugador (en pausa)
 
-**Qué hay:** servidor Node con WebSocket (`ws`), salas de hasta 4 jugadores con código de 5
+**Qué hay:** servidor Node con WebSocket (`ws`), salas de hasta 10 jugadores con código de 5
 caracteres, movimiento validado en el servidor e interpolación de los demás jugadores.
 Explicación completa: `docs/guia-multiplayer.md`.
 
 **Qué no se comparte todavía:** enemigos, disparos, daño, objetos y puntos. Los modos `coop` y
-`duelo` se comportan igual. Los demás jugadores se ven como cápsulas de color.
+`duelo` se comportan igual. Los demás jugadores son
+calamares astronautas de 10 colores (`tools/jugadores.mjs`, `src/red/colores.js`), con 8 vistas
+según el ángulo (`vistaDesde`). Sus cuadros de disparo, dolor y muerte aún no se usan.
 
 | Archivo | Función |
 |---|---|
@@ -53,7 +55,8 @@ Explicación completa: `docs/guia-multiplayer.md`.
   `src/armas/definiciones.js`: **deben seguir sin Three.js ni DOM**.
 
 **Actualización 2026-12-23:** el paso 1 se sustituye por Docker + túnel de Cloudflare
-(`docker-compose.yml`). Falta también elegir mapa por sala y subir el cupo a 10.
+(`docker-compose.yml`). Hecho también: menú activado, mapa por sala (`mapa` en `crear` y `bienvenida`)
+y cupo de 10. Sigue el paso 3 en adelante.
 
 **Pendiente, en este orden**
 1. **Migrar a Cloudflare Workers + Durable Objects.** Un solo Worker sirve `dist/` y cada sala es

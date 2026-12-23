@@ -1,7 +1,7 @@
 // Lo que cliente y servidor deben compartir. Sin DOM ni Three.js: Node también lo importa.
 export const RUTA = '/red';
 export const HZ = 20;                 // estados por segundo
-export const MAX_JUGADORES = 4;
+export const MAX_JUGADORES = 10;       // no más que COLORES (colores.js)
 export const MODOS = ['coop', 'duelo'];
 export const RETRASO_MS = 100;        // cuánto "en el pasado" se dibuja a los demás
 

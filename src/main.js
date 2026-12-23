@@ -67,7 +67,14 @@ async function iniciar() {
   let armaEnPantalla = null;
 
   // null si la URL no trae ?sala= (juego de un jugador)
-  const red = iniciarMultijugador({ escena, camara, jugador });
+  const red = iniciarMultijugador({
+    escena, camara, jugador,
+    alEntrar(id) { // llega cuando el servidor contesta, con el menú ya creado
+      const mapa = MAPAS.find((m) => m.id === id);
+      if (mapa !== nivel.datos) cargarMapa(mapa);
+      menu.lugar(mapa.nombre);
+    },
+  });
 
   // estado: 'menu' | 'jugando' | 'pausa' | 'muerto' | 'victoria'
   let estado = 'menu';
@@ -131,11 +138,20 @@ async function iniciar() {
     lugar: estacion.nombre,
     mapas: red ? null : MAPAS, // en una sala el mapa lo pone el servidor
     jugar(mapa) {
+      if (red && !red.dentro) return menu.aviso(red.texto); // aún no sabemos qué mapa toca
       if (mapa && mapa !== nivel.datos) cargarMapa(mapa);
       iniciarAudio();
       jugador.controles.lock(); // el juego empieza al recibir 'lock'
     },
     salir: volverAlMenu,
+    async copiar() {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        menu.aviso('Enlace copiado: mándaselo a tus amigos.');
+      } catch {
+        menu.aviso(`Comparte este enlace: ${location.href}`);
+      }
+    },
     multijugador: (datos) => location.assign(`?${new URLSearchParams(datos)}`),
   });
   const vistaMenu = crearCamaraMenu({ posicion: { x: 5, y: 1.1, z: 3.3 }, mira: { x: -0.5, y: 1.35, z: 6.2 } });

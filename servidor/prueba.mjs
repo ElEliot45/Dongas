@@ -1,11 +1,13 @@
 // Prueba automática del servidor. Con el servidor encendido: npm run prueba:red
 import assert from 'node:assert';
-import { lerpAngulo, muestrear } from '../src/red/interpolacion.js';
-import { HZ } from '../src/red/protocolo.js';
+import { lerpAngulo, muestrear, vistaDesde } from '../src/red/interpolacion.js';
+import { HZ, MAX_JUGADORES } from '../src/red/protocolo.js';
 const U=process.env.U??'ws://localhost:8787/red', esp=ms=>new Promise(r=>setTimeout(r,ms));
 async function cli(saludo){const ws=new WebSocket(U);const m=[];ws.onmessage=e=>m.push(JSON.parse(e.data));await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j});ws.send(JSON.stringify(saludo));await esp(150);return{ws,m,ult:t=>m.filter(x=>x.t===t).at(-1),env:o=>ws.send(JSON.stringify(o))}}
 assert(Math.abs(lerpAngulo(3.1,-3.1,.5))>3.1);
 assert.equal(muestrear([{ms:0,x:0,y:0,z:0,a:0},{ms:50,x:1,y:0,z:0,a:0}],25).x,.5);
+// mira a -z: cámara delante, a su izquierda, detrás y a su derecha
+assert.deepEqual([[0,-1],[-1,0],[0,1],[1,0]].map(([x,z])=>vistaDesde(x,z,0)),[0,2,4,6]);
 const a=await cli({t:'crear',modo:'coop',nombre:'A'}); const sala=a.ult('bienvenida').sala;
 const b=await cli({t:'unir',sala:sala.toLowerCase(),nombre:'B'});
 assert.equal(b.ult('bienvenida').jugadores.length,2); assert.equal(a.ult('entra').nombre,'B');
@@ -15,7 +17,11 @@ a.env({t:'estado',x:45,y:0,z:5,a:0}); await esp(100); assert(a.ult('corregir'),'
 a.env({t:'estado',x:null,y:0,z:5,a:0}); a.ws.send('basura');
 b.env({t:'estado',x:0,y:0,z:5,a:0}); await esp(100); assert(b.ult('corregir'),'pared aceptada');
 const c=await cli({t:'unir',sala:'ZZZZZ'}); assert.equal(c.ult('error').texto,'Esa sala no existe');
-await cli({t:'unir',sala});await cli({t:'unir',sala});const f=await cli({t:'unir',sala});assert.equal(f.ult('error').texto,'La sala está llena');
+const resto=await Promise.all(Array.from({length:MAX_JUGADORES-2},()=>cli({t:'unir',sala})));assert.equal(new Set(resto.at(-1).ult('bienvenida').jugadores.map(j=>j.color)).size,MAX_JUGADORES,'colores repetidos');const f=await cli({t:'unir',sala});assert.equal(f.ult('error').texto,'La sala está llena');
 b.ws.close(); await esp(150); assert.equal(a.ult('sale').id,2);
-const h=U.replace('ws','http').replace('/red',''); assert.equal((await fetch(h+'/..%2fpackage.json')).status,404);
+const h=U.replace('ws','http').replace('/red',''); assert([400,404].includes((await fetch(h+'/..%2fpackage.json')).status)); // 400: lo para Cloudflare
+assert.equal(a.ult('bienvenida').mapa,'estacion');
+const s=await cli({t:'crear',modo:'duelo',mapa:'salon'}),s2=await cli({t:'unir',sala:s.ult('bienvenida').sala});
+assert.equal(s2.ult('bienvenida').mapa,'salon');
+assert.equal((await cli({t:'crear',modo:'coop',mapa:'nada'})).ult('error').texto,'Mapa desconocido');
 console.log('TODO OK',sala); process.exit(0);

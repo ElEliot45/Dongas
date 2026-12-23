@@ -8,6 +8,16 @@ export function lerpAngulo(a, b, t) {
 }
 
 /**
+ * Fila de la hoja que toca según desde dónde se mira: 0 = de frente, 2 = su costado
+ * izquierdo, 4 = de espaldas... `dx`, `dz` van del jugador a la cámara y `a` es hacia
+ * dónde mira él (0 = hacia -z, crece girando a la izquierda).
+ */
+export function vistaDesde(dx, dz, a) {
+  const vuelta = (Math.atan2(-dx, -dz) - a) / (Math.PI / 4); // en octavos de vuelta
+  return ((Math.round(vuelta) % 8) + 8) % 8;
+}
+
+/**
  * @param historial [{ ms, x, y, z, a }] ordenado de viejo a nuevo
  * @param ms        instante que queremos dibujar (reloj del servidor)
  */

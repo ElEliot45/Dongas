@@ -11,6 +11,7 @@ import { normalizar } from './lib/sombreado.mjs';
 import { generarArsenal } from './arsenal.mjs';
 import { generarEnemigos } from './enemigos.mjs';
 import { generarCuras } from './curas.mjs';
+import { generarJugadores } from './jugadores.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'assets');
 
@@ -286,6 +287,7 @@ guardar('cielo/planeta.png', texturaPlaneta());
 
 // Centinela, Bruto, Legionario y Trasgo: tools/enemigos.mjs
 generarEnemigos(guardar);
+generarJugadores(guardar); // calamares astronautas, uno por color: tools/jugadores.mjs
 generarCuras(guardar); // salud y escudo: tools/curas.mjs
 guardar('sprites/plasma_azul.png', plasma([255, 255, 255], [60, 190, 255]));
 guardar('sprites/plasma_rojo.png', plasma([255, 250, 200], [255, 60, 40]));

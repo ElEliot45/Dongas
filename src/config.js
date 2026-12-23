@@ -1,7 +1,7 @@
 // Ajustes globales del juego. Cambia valores aquí en vez de buscar números sueltos.
 export const CONFIG = {
-  // Activa la opción "Multijugador" del menú (en pausa: falta el servidor definitivo)
-  multijugador: false,
+  // Activa la opción "Multijugador" del menú (necesita el servidor: ver README)
+  multijugador: true,
 
   // Mundo (1 unidad = 1 casilla del mapa)
   alturaPared: 3.5, // techos altos: hay plataformas y balcones a distintas alturas
