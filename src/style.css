@@ -78,6 +78,41 @@ canvas {
   opacity: 1;
 }
 
+/* ---------- Reloj de la ronda (todos contra todos) ---------- */
+#hud .ronda {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 18px 8px;
+  background: var(--panel);
+  border: 2px solid #3a4660;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+#hud .ronda[hidden] {
+  display: none;
+}
+
+#hud .ronda b {
+  font-size: 24px;
+  line-height: 1.1;
+  color: var(--cian);
+}
+
+#hud .ronda span {
+  font-size: 13px;
+  color: #aab6cc;
+}
+
+#hud .ronda.urgente b {
+  color: var(--rojo);
+}
+
 /* ---------- Mira ---------- */
 #hud .mira {
   position: absolute;

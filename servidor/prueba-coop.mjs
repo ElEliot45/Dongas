@@ -28,7 +28,7 @@ for (const datos of MAPAS) {
   estado(a); estado(b);
   const antes = partida.enemigos.map((e) => ({ ...e.pos }));
   sala.recibir(a, { t: 'disparo', arma: 'escopeta', o: [a.x, 0.6, a.z], d: [1, 0, 0] }, t);
-  partida.ruido(a, 999);
+  partida.alDisparar(a, 999);
   assert(partida.enemigos.every((e) => e.estado === 'persiguiendo') && ultimo(wb, 'disparo'));
   pasar(25);
   assert(partida.enemigos.some((e, i) => Math.hypot(e.pos.x - antes[i].x, e.pos.z - antes[i].z) > 2), `${datos.id}: nadie se movió`);
@@ -71,7 +71,7 @@ for (const datos of MAPAS) {
   // si se van todos menos uno, siguen con el que queda
   sala.salir(a); pasar(2, [b]); assert(partida.enemigos.every((e) => e.objetivo !== a.cuerpo));
   // coste con la sala llena
-  const llenos = Array.from({ length: 9 }, () => sala.entrar(cliente(), 'X')); for (const j of llenos) estado(j); partida.ruido(b, 999);
+  const llenos = Array.from({ length: 9 }, () => sala.entrar(cliente(), 'X')); for (const j of llenos) estado(j); partida.alDisparar(b, 999);
   const r0 = performance.now(); pasar(5, [b, ...llenos]); const ms = (performance.now() - r0) / 100;
   assert(ms < 15, `muy lento: ${ms.toFixed(1)} ms por paso`);
   const kb = JSON.stringify(ultimo(wb, 'foto')).length * 20 / 1024;

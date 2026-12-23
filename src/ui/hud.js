@@ -32,6 +32,7 @@ export class Hud {
       <div class="mano" hidden></div>
       <div class="arma"></div>
       <div class="aviso" data-aviso></div>
+      <div class="ronda" hidden><b data-reloj></b><span data-lider></span></div>
       <div class="estado">
         <div class="medidores">
           <span class="etiqueta">SALUD</span><span class="valor" data-vida>100</span>
@@ -69,6 +70,9 @@ export class Hud {
       arma: $('.arma'),
       mano: $('.mano'),
       aviso: $('[data-aviso]'),
+      ronda: $('.ronda'),
+      reloj: $('[data-reloj]'),
+      lider: $('[data-lider]'),
       vida: $('[data-vida]'),
       escudo: $('[data-escudo]'),
       etiquetaMunicion: $('[data-etiqueta-municion]'),
@@ -142,8 +146,9 @@ export class Hud {
   /**
    * @param estado.municion  { tipo: 'barra' | 'numero' | 'nada', valor, etiqueta }
    * @param estado.ranuras   { actual, tiene: Set }
+   * @param estado.ronda     { reloj, lider, urgente } (todos contra todos) o null
    */
-  actualizar(dt, { vida, escudo, municion, ranuras, contador, arma }) {
+  actualizar(dt, { vida, escudo, municion, ranuras, contador, arma, ronda }) {
     this.poner('vida', Math.ceil(vida), (v) => {
       this.el.vida.textContent = v;
       this.el.vida.classList.toggle('critico', v <= 25);
@@ -179,6 +184,12 @@ export class Hud {
         el.classList.toggle('tiene', ranuras.tiene.has(id));
       }
     });
+    this.poner('rondaVisible', !!ronda, (v) => (this.el.ronda.hidden = !v));
+    if (ronda) {
+      this.poner('reloj', ronda.reloj, (v) => (this.el.reloj.textContent = v));
+      this.poner('lider', ronda.lider, (v) => (this.el.lider.textContent = v)); // lleva un nombre: nunca como HTML
+      this.poner('rondaUrgente', ronda.urgente, (v) => this.el.ronda.classList.toggle('urgente', v));
+    }
     this.poner('contador', contador.valor, (v) => (this.el.contador.textContent = v));
     this.poner('etiquetaContador', contador.etiqueta, (v) => (this.el.etiquetaContador.textContent = v));
 

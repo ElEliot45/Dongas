@@ -16,7 +16,7 @@ import { Proyectiles } from './entidades/proyectiles.js';
 import { Explosiones } from './entidades/explosiones.js';
 import { Objetos } from './entidades/objetos.js';
 import { Sangre } from './entidades/sangre.js';
-import { ARMAS, ORDEN } from './armas/definiciones.js';
+import { ARMAS, armasDe, ORDEN } from './armas/definiciones.js';
 import { Inventario } from './armas/inventario.js';
 import { colocarBoca } from './armas/arma.js';
 import { Balanceo, moverPunto } from './ui/balanceo.js';
@@ -31,7 +31,7 @@ import { Menu } from './ui/menu.js';
 import { crearCamaraMenu } from './ui/camaraMenu.js';
 import { iniciarMultijugador } from './red/multijugador.js';
 import { COLORES } from './red/colores.js';
-import { NUEVA_RONDA_S, REAPARICION_S } from './red/protocolo.js';
+import { BAJAS_PARA_GANAR, NUEVA_RONDA_S, REAPARICION_S } from './red/protocolo.js';
 import { MAPAS } from './mundo/mapas/index.js';
 import estacion from './mundo/mapas/estacion.js';
 
@@ -82,6 +82,7 @@ async function iniciar() {
         cargarMapa(mapa); // aunque sea la estación: los enemigos ya no son los de un jugador
         menu.lugar(mapa.nombre);
         ponerCara(red.color);
+        for (const [id, def] of Object.entries(armasDe(red.modo))) armas[id].def = def; // daños de este modo
         jugador.arbitro = red.herirme;
         jugador.colocar({ ...pos, angulo: pos.a });
         for (const i of recogidos) objetos.mostrar(i, false);
@@ -106,15 +107,22 @@ async function iniciar() {
       },
       reaparecer(pos) {
         jugador.colocar({ ...pos, angulo: pos.a });
-        if (sectorLimpio) avisarVictoria();
+        if (finDeRonda) mostrarFin();
         else hud.ocultarPantalla();
       },
       victoria() {
-        sectorLimpio = true;
-        if (jugador.vivo) avisarVictoria();
+        finDeRonda = ['SECTOR DESPEJADO', `${nivel.datos.nombre}: no queda ni un hostil.`];
+        if (jugador.vivo) mostrarFin();
+      },
+      fin(ganador, n) {
+        const bajas = `${n} ${n === 1 ? 'baja' : 'bajas'}`;
+        finDeRonda = ganador.yo
+          ? ['¡GANASTE!', `Quedaste en primer lugar con ${bajas}`]
+          : ['FIN DE LA RONDA', `Ganó ${ganador.apodo} con ${bajas}`];
+        mostrarFin();
       },
       ronda() { // las posiciones y la vida llegan justo después, en 'reaparece'
-        sectorLimpio = false;
+        finDeRonda = null;
         for (const o of objetos.objetos) objetos.mostrar(o.i, true);
         inventario.reiniciar(ctx);
         hud.aviso('¡Nueva ronda!');
@@ -127,10 +135,24 @@ async function iniciar() {
     },
   });
   let ultimoQuejido = 0;
-  let sectorLimpio = false; // cooperativo: no queda ninguno y falta poco para la otra ronda
-  const avisarVictoria = () => hud.mostrarBreve('SECTOR DESPEJADO', `${nivel.datos.nombre}: no queda ni un hostil.`, `Nueva ronda en ${NUEVA_RONDA_S} segundos`);
+  let finDeRonda = null; // [título, texto] entre una ronda y la siguiente
+  const mostrarFin = () => hud.mostrarBreve(...finDeRonda, `Nueva ronda en ${NUEVA_RONDA_S} segundos`);
   const ponerCara = (color) => hud.cambiarCara(asset(`sprites/caras/${COLORES[color].id}.png`));
   ponerCara(0); // verde, como las manos
+
+  /** Reloj y líder de todos contra todos, para el HUD. */
+  function lecturaRonda() {
+    const reloj = red?.reloj;
+    if (!reloj) return null;
+    if (!reloj.corre) return { reloj: 'Esperando rivales', lider: `Gana quien llegue a ${BAJAS_PARA_GANAR} bajas`, urgente: false };
+    const s = Math.ceil(reloj.s), [primero, segundo] = red.tabla;
+    const empate = segundo && segundo.bajas === primero.bajas;
+    return {
+      reloj: s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'MUERTE SÚBITA',
+      lider: `${empate ? 'Empate' : primero.yo ? 'Vas ganando' : `Gana ${primero.nombre}`} · ${primero.bajas} de ${BAJAS_PARA_GANAR}`,
+      urgente: s <= 30,
+    };
+  }
 
   // estado: 'menu' | 'jugando' | 'pausa' | 'muerto' | 'victoria'
   let estado = 'menu';
@@ -322,6 +344,7 @@ async function iniciar() {
       colocarBoca(camara, p.x, p.y, innerWidth, innerHeight);
     }
     hud.actualizar(dt, {
+      ronda: lecturaRonda(),
       vida: jugador.vida,
       escudo: jugador.escudo,
       municion: inventario.lecturaMunicion,
@@ -336,7 +359,7 @@ async function iniciar() {
       },
     });
 
-    const verPuntos = !!red?.dentro && estado === 'jugando' && (entrada.teclas.Tab || !jugador.vivo || sectorLimpio);
+    const verPuntos = !!red?.dentro && estado === 'jugando' && (entrada.teclas.Tab || !jugador.vivo || finDeRonda);
     marcador.actualizar(verPuntos, verPuntos ? red.tabla : null);
 
     renderer.render(escena, vista);

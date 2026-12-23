@@ -17,7 +17,9 @@ const redondear = (n) => Math.round(n * 100) / 100;
  *   entrar({ mapa, pos, recogidos })  la sala nos aceptó: hay que cargar su mapa
  *   danio()  morir(autor)  reaparecer(pos)  matar(victima)
  *   recogido(i, porMi)  aparece(i)    objetos del mapa
- *   victoria()  ronda()               cooperativo: mapa limpio, y vuelta a empezar
+ *   victoria()                        cooperativo: mapa limpio
+ *   fin(ganador, bajas)               todos contra todos: ganador = { apodo, yo }
+ *   ronda()                           vuelta a empezar
  */
 export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }) {
   const url = new URL(location.href);
@@ -35,6 +37,8 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
   const enemigos = new EnemigosRemotos(assets); // solo se llena en cooperativo
   let ctx = null, modo = null, puntos = new Map(); // puntos: id → [bajas, muertes]
   let ficha = { nombre, color: 0 };
+  let reloj = null; // todos contra todos: { s, corre, recibido }
+  const ponerReloj = (r) => (reloj = r ? { ...r, recibido: performance.now() } : null);
   let danioPropio = 0, sinAvisar = 0; // tus cohetes también te hieren
   let yo = null, codigo = '', fallo = '';
   const refrescar = () => (cartel.textContent = `SALA ${codigo} · ${remotos.lista.size + 1} jugador(es) · Tab: puntos`);
@@ -51,6 +55,7 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
       url.searchParams.delete('mapa');
       url.searchParams.delete('nombre');
       history.replaceState(null, '', url);
+      ponerReloj(m.reloj);
       refrescar();
       eventos.entrar(m); // carga el mapa, y con él los enemigos
       if (m.enemigos) enemigos.ponerTodos(m.enemigos);
@@ -92,8 +97,14 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
     tiro(m) { enemigos.tiro(m, ctx); },
     baja(m) { enemigos.morir(m, ctx); },
     victoria() { eventos.victoria(); },
+    reloj(m) { ponerReloj(m); },
+    fin({ ganador, bajas }) {
+      ponerReloj(null); // hasta la próxima ronda
+      eventos.fin({ yo: ganador === yo, apodo: remotos.lista.get(ganador)?.apodo }, bajas);
+    },
     ronda(m) {
-      enemigos.ponerTodos(m.enemigos);
+      if (m.enemigos) enemigos.ponerTodos(m.enemigos);
+      ponerReloj(m.reloj);
       eventos.ronda();
     },
     corregir({ x, y, z }) {
@@ -142,6 +153,12 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
     crearEnemigos(spawns, grupo) { if (modo === 'coop') enemigos.crear(spawns, grupo); },
     get color() { return ficha.color; },
     get bajas() { return puntos.get(yo)?.[0] ?? 0; },
+    /** Segundos que quedan de ronda, o null si no hay reloj; `corre` es false si faltan rivales. */
+    get reloj() {
+      if (!reloj) return null;
+      const pasado = reloj.corre ? (performance.now() - reloj.recibido) / 1000 : 0;
+      return { s: Math.max(0, reloj.s - pasado), corre: reloj.corre };
+    },
     /** Filas para el marcador, de más a menos bajas. */
     get tabla() {
       const fila = (id, j) => {

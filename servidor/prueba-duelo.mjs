@@ -2,7 +2,8 @@
 import assert from 'node:assert';
 import { Nivel } from '../src/mundo/nivel.js';
 import { MAPAS } from '../src/mundo/mapas/index.js';
-import { REAPARICION_S } from '../src/red/protocolo.js';
+import { ARMAS, armasDe } from '../src/armas/definiciones.js';
+import { BAJAS_PARA_GANAR, DURACION_RONDA_S, NUEVA_RONDA_S, REAPARICION_S } from '../src/red/protocolo.js';
 import { Sala } from './sala.js';
 
 const cliente = () => ({ readyState: 1, m: [], send(t) { this.m.push(JSON.parse(t)); } });
@@ -43,7 +44,7 @@ for (const datos of MAPAS) {
   // suicidio con un cohete: no suma bajas
   t += 5000; golpe(c, c, 200); assert(c.muerto && c.bajas === 0);
   // el daño por segundo tiene tope: nadie manda 100000
-  const antes = b.vida = 1e6; golpe(a, b, 1e5); golpe(a, b, 1e5); assert(antes - b.vida <= 450); b.vida = 100;
+  const antes = b.vida = 1e6; golpe(a, b, 1e5); golpe(a, b, 1e5); assert(antes - b.vida <= 150); b.vida = 100;
 
   // objetos: hay que estar cerca, se los lleva el primero y vuelven
   const i = nivel.objetos.findIndex((o) => o.id === 'saludGrande'), o = nivel.objetos[i];
@@ -60,5 +61,37 @@ for (const datos of MAPAS) {
   wb.m.length = 0;
   for (const malo of [{ arma: 'toString' }, { o: [a.x + 50, 0, a.z] }, { d: [1, null, 0] }]) sala.recibir(a, { ...tiro, ...malo }, t);
   assert(!ultimo(wb, 'disparo'));
+
+  // atacar quita la protección de recién aparecido
+  sala.partida.reaparecer(a, t); golpe(b, a, 10); assert.equal(a.vida, 100);
+  sala.recibir(a, { ...tiro, o: [a.x, 0.6, a.z] }, t); golpe(b, a, 10); assert.equal(a.vida, 90);
+
+  // ---------- Rondas ----------
+  const { partida } = sala, avanzar = (s, trozo = 0.05) => { for (let q = s; q > 1e-9; q -= trozo) partida.avanzar(t += trozo * 1000, trozo); };
+  avanzar(1); assert(partida.corre && partida.resta < DURACION_RONDA_S && ultimo(wa, 'reloj').corre);
+  // por bajas: empatados a 20 sigue; en cuanto uno queda solo, gana
+  a.bajas = b.bajas = BAJAS_PARA_GANAR; avanzar(0.1); assert(!ultimo(wa, 'fin'));
+  b.bajas++; avanzar(0.05); assert.deepEqual(ultimo(wa, 'fin'), { t: 'fin', ganador: b.id, bajas: b.bajas });
+  t += 3000; const v = a.vida; golpe(b, a, 50); golpe(a, a, 50); assert.equal(a.vida, v, 'daño entre rondas');
+  avanzar(NUEVA_RONDA_S + 0.1);
+  assert.equal(ultimo(wc, 'ronda').reloj.s, DURACION_RONDA_S); assert.deepEqual([a.bajas, b.bajas, b.muertes, b.vida], [0, 0, 0, 100]);
+  assert.equal(wa.m.filter((m) => m.t === 'fin').length, 1);
+  // por tiempo: con empate, muerte súbita
+  a.bajas = b.bajas = 3; avanzar(DURACION_RONDA_S + 1, 1); assert.equal(partida.otraRonda, null); assert.equal(partida.reloj.s, 0);
+  c.bajas = 4; avanzar(0.05); assert.equal(ultimo(wa, 'fin').ganador, c.id); avanzar(NUEVA_RONDA_S + 0.1);
+  // si queda uno solo, el reloj espera; si se vacía, la siguiente empieza de cero
+  sala.salir(b); sala.salir(c); avanzar(5); const r = partida.resta; avanzar(5); assert.equal(partida.resta, r); assert(!ultimo(wa, 'reloj').corre);
+  sala.salir(a); partida.resta = 5; const wd = cliente(); sala.entrar(wd, 'D'); assert.equal(ultimo(wd, 'bienvenida').reloj.s, DURACION_RONDA_S);
 }
+
+// ---------- Balance ----------
+const D = armasDe('duelo'), maximo = (d) => (Array.isArray(d) ? d[1] : d);
+assert.equal(armasDe('coop'), ARMAS); assert.equal(ARMAS.blaster.especial.danio, 200, 'solitario no cambia');
+const golpes = {
+  blaster: D.blaster.danio, 'blaster especial': D.blaster.especial.danio,
+  escopeta: D.escopeta.danio.map((x) => x * 2 * D.escopeta.perdigonesPorCanon), 'escopeta especial': D.escopeta.especial.danio,
+  cohete: D.lanzacohetes.danio, espada: D.espada.danio, 'espada especial': D.espada.especial.danio,
+};
+for (const [arma, d] of Object.entries(golpes)) assert(maximo(d) < 100, `${arma} mata de un golpe (${maximo(d)})`);
+assert(D.lanzacohetes.especial.danio * 4 <= 150 && D.laser.especial.danioPorSegundo <= 150, 'el tope del servidor recortaría un arma');
 console.log('TODO OK: duelo en', MAPAS.length, 'mapas');

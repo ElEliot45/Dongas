@@ -3,15 +3,13 @@
 // haya latencia) y el servidor lo revisa, lleva la vida de todos y decide quién muere.
 import { CURAS } from '../src/entidades/curas.js';
 import { CONFIG } from '../src/config.js';
-import { codificar, REAPARICION_S } from '../src/red/protocolo.js';
+import { codificar, NUEVA_RONDA_S, REAPARICION_S } from '../src/red/protocolo.js';
 
 const J = CONFIG.jugador;
 const PROTECCION_S = 1.5;      // recién aparecido no recibe daño
 const OBJETO_VUELVE_S = 20;
 const TRAS_MORIR_S = 4;        // tus cohetes en vuelo siguen contando un momento
 const DISTANCIA_RECOGER = 1.5; // más que en el cliente: su posición llega con retraso
-// Tope de daño de un jugador a un mismo blanco: una ráfaga máxima (la salva de 4 cohetes) y lo que se recupera por segundo
-const DANIO_MAXIMO = 450, DANIO_POR_S = 350;
 
 export class Partida {
   /** @param sala  usa sala.jugadores, sala.nivel y sala.difundir() */
@@ -20,6 +18,9 @@ export class Partida {
     this.nivel = sala.nivel;
     // Donde el mapa pone enemigos (están repartidos) y en el inicio, que es el primero
     this.puntos = [this.nivel.inicio, ...this.nivel.spawns].map(({ x, z }) => ({ x, y: this.nivel.altura(x, z, 99), z }));
+    // Tope de daño de un jugador a un mismo blanco: una ráfaga máxima (la salva de 4 cohetes) y lo que se recupera por segundo
+    this.tope = { maximo: 450, porSegundo: 350 };
+    this.otraRonda = null;   // cuándo empieza la siguiente, si esta ya acabó
     this.vuelve = new Map(); // índice del objeto recogido → cuándo reaparece
   }
 
@@ -38,7 +39,9 @@ export class Partida {
   /** Golpes a enemigos (solo cooperativo): [[índice, daño, continuo], ...] */
   golpearEnemigos() {}
   /** Alguien disparó con un arma que se oye a `radio` metros. */
-  ruido() {}
+  alDisparar() {}
+  /** Prepara lo propio del modo para otra ronda y devuelve lo que hay que contar a los clientes. */
+  alEmpezarRonda() { return {}; }
   /** Lo que hay que añadir a cada foto. */
   foto() { return {}; }
   /** Lo que debe saber quien acaba de entrar. */
@@ -78,8 +81,8 @@ export class Partida {
   /** Recorta el daño al que un arma de verdad puede hacer: un depósito por blanco que se rellena con el tiempo. */
   permitido(j, blanco, danio, ahora) {
     if (!Number.isFinite(danio) || danio <= 0) return 0;
-    const c = j.cupo.get(blanco) ?? { queda: DANIO_MAXIMO, ultimo: ahora };
-    c.queda = Math.min(DANIO_MAXIMO, c.queda + (DANIO_POR_S * (ahora - c.ultimo)) / 1000);
+    const c = j.cupo.get(blanco) ?? { queda: this.tope.maximo, ultimo: ahora };
+    c.queda = Math.min(this.tope.maximo, c.queda + (this.tope.porSegundo * (ahora - c.ultimo)) / 1000);
     c.ultimo = ahora;
     const d = Math.min(danio, c.queda);
     c.queda -= d;
@@ -129,8 +132,9 @@ export class Partida {
   }
 
   // ---------- Relojes ----------
-  /** Reapariciones de jugadores y de objetos. */
+  /** Reapariciones de jugadores y de objetos, y la ronda siguiente. */
   avanzar(ahora) {
+    if (this.otraRonda !== null && ahora >= this.otraRonda) this.nuevaRonda(ahora);
     for (const j of this.jugadores) {
       if (j.muerto && ahora - j.murio >= REAPARICION_S * 1000) this.reaparecer(j, ahora);
     }
@@ -139,6 +143,25 @@ export class Partida {
       this.vuelve.delete(i);
       this.sala.difundir(codificar('aparece', { i }));
     }
+  }
+
+  /** Se acabó la ronda: `tipo` es el mensaje que lo cuenta. */
+  terminarRonda(ahora, tipo, datos) {
+    this.otraRonda = ahora + NUEVA_RONDA_S * 1000;
+    this.sala.difundir(codificar(tipo, datos));
+  }
+
+  /** Todo desde cero: puntos, objetos y jugadores. */
+  nuevaRonda(ahora) {
+    this.otraRonda = null;
+    this.vuelve.clear();
+    for (const j of this.jugadores) {
+      j.bajas = j.muertes = 0;
+      j.cupo.clear();
+    }
+    this.sala.difundir(codificar('ronda', this.alEmpezarRonda()));
+    for (const j of this.jugadores) this.reaparecer(j, ahora);
+    this.avisarPuntos();
   }
 
   reaparecer(j, ahora) {

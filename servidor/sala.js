@@ -83,7 +83,7 @@ export class Sala {
     if (j.muerto || !Object.hasOwn(ARMAS, arma) || !vector(o) || !vector(d)) return;
     if (Math.hypot(o[0] - j.x, o[2] - j.z) > 4) return; // no sale de él
     const def = ARMAS[arma];
-    if (activo !== false) this.partida.ruido(j, (e && def.especial.ruido) || def.ruido);
+    if (activo !== false) this.partida.alDisparar(j, (e && def.especial.ruido) || def.ruido);
     this.difundir(codificar('disparo', {
       id: j.id, arma, o, d, ...(e && { e: 1 }), ...(typeof activo === 'boolean' && { activo }),
     }), j.id);

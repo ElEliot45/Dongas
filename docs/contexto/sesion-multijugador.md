@@ -29,6 +29,15 @@ Explicación completa: `docs/guia-multiplayer.md`.
 20 s), puntos y, en `coop`, los enemigos. Reglas comunes en `servidor/partida.js`; cada modo añade las
 suyas (`duelo.js`, `coop.js`). La tabla de puntos se ve con Tab, al morir y al ganar.
 
+**Todos contra todos**
+- Ronda: gana quien llega a 20 bajas o quien va primero a los 10 min (`BAJAS_PARA_GANAR` y
+  `DURACION_RONDA_S` en `src/red/protocolo.js`). Con empate, muerte súbita. 10 s después empieza otra.
+- El reloj lo lleva el servidor y solo corre con dos o más jugando; el cliente recibe `reloj` cuando
+  cambia y cuenta por su lado.
+- Daños propios de este modo: `DUELO` en `src/armas/definiciones.js` (`armasDe(modo)`). Si suben, revisar
+  `tope` en `servidor/duelo.js`; `prueba:duelo` avisa si un ataque mata de un golpe.
+- Recién aparecido no recibes daño durante 1.5 s, o hasta que ataques.
+
 **Cooperativo**
 - La lógica de un enemigo es `src/entidades/cerebro.js`, sin Three.js: en solitario la usa
   `enemigo.js` y en cooperativo corre en el servidor. Cambiarla ahí afecta a los dos.
@@ -87,8 +96,8 @@ cuánto daño puede hacer, no comprueba la línea de visión. Aceptable entre am
 
 **Actualización 2026-12-23:** el paso 1 se sustituye por Docker + túnel de Cloudflare
 (`docker-compose.yml`). Hecho también: menú activado, mapa por sala (`mapa` en `crear` y `bienvenida`)
-y cupo de 10. Hechos también los pasos 3, 4 y 5. Ideas sin empezar: límite de bajas o de tiempo
-en `duelo`, reconexión, nombres sobre las cabezas y más enemigos cuantos más jugadores.
+y cupo de 10. Hechos también los pasos 3, 4 y 5. Ideas sin empezar: avisos de
+quién mató a quién, marca de acierto y dirección del daño, reconexión, nombres sobre las cabezas y más enemigos cuantos más jugadores.
 
 **Pendiente, en este orden**
 1. **Migrar a Cloudflare Workers + Durable Objects.** Un solo Worker sirve `dist/` y cada sala es

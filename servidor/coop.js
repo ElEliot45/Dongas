@@ -2,7 +2,7 @@
 // los clientes ven a los mismos. Al limpiar el mapa empieza otra ronda.
 import { Cerebro, separarEnemigos } from '../src/entidades/cerebro.js';
 import { CampoDeFlujo } from '../src/mundo/navegacion.js';
-import { codificar, NUEVA_RONDA_S } from '../src/red/protocolo.js';
+import { codificar } from '../src/red/protocolo.js';
 import { Partida } from './partida.js';
 
 const PASO_S = 0.025; // la foto sale cada 50 ms, pero los enemigos se mueven en trozos más finos
@@ -13,7 +13,6 @@ export class Coop extends Partida {
   constructor(sala) {
     super(sala);
     this.ahora = 0;
-    this.otraRonda = null; // cuándo empieza, si el mapa está limpio
     this.campo = null;     // el primer CampoDeFlujo: los demás comparten sus pasos
     this.ctx = {
       nivel: this.nivel,
@@ -79,11 +78,11 @@ export class Coop extends Partida {
     this.sala.difundir(codificar('baja', { i: e.i }));
     this.avisarPuntos();
     if (this.enemigos.some((x) => x.vivo)) return;
-    this.otraRonda = this.ahora + NUEVA_RONDA_S * 1000;
-    this.sala.difundir(codificar('victoria'));
+    this.terminarRonda(this.ahora, 'victoria');
   }
 
-  ruido({ x, z }, radio) {
+  /** El disparo despierta a los que lo oyen. */
+  alDisparar({ x, z }, radio) {
     for (const e of this.enemigos) if (e.vivo && Math.hypot(e.pos.x - x, e.pos.z - z) < radio) e.despertar(this.ctx);
   }
 
@@ -99,7 +98,6 @@ export class Coop extends Partida {
   avanzar(ahora, dt) {
     this.ahora = ahora;
     super.avanzar(ahora);
-    if (this.otraRonda !== null && ahora >= this.otraRonda) this.nuevaRonda(ahora);
 
     const cuerpos = this.jugadores.map((j) => j.cuerpo).filter((c) => c.vivo);
     this.ctx.objetivos = cuerpos;
@@ -117,17 +115,10 @@ export class Coop extends Partida {
     }
   }
 
-  nuevaRonda(ahora) {
-    this.otraRonda = null;
+  alEmpezarRonda() {
     this.poblar();
-    this.vuelve.clear();
-    for (const j of this.jugadores) {
-      j.bajas = j.muertes = 0;
-      j.armas.clear();
-    }
-    this.sala.difundir(codificar('ronda', { enemigos: this.enemigos.map((e) => this.fila(e)) }));
-    for (const j of this.jugadores) this.reaparecer(j, ahora);
-    this.avisarPuntos();
+    for (const j of this.jugadores) j.armas.clear();
+    return { enemigos: this.enemigos.map((e) => this.fila(e)) };
   }
 
   fila(e) { return [e.i, cent(e.pos.x), cent(e.pos.y), cent(e.pos.z), e.cuadro]; }

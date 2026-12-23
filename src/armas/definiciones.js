@@ -62,5 +62,26 @@ export const ARMAS = {
   },
 };
 
+/**
+ * Daños en todos contra todos: los de arriba están pensados para los enemigos, y un
+ * jugador solo tiene 100 de vida (y hasta 100 de escudo). Aquí ningún ataque mata de
+ * un golpe a alguien sano, salvo la salva de 4 cohetes si aciertan casi todos.
+ */
+const DUELO = {
+  blaster: { especial: { danio: 70 } },                      // a energía completa; el tiro normal no cambia
+  escopeta: { danio: [3, 6], especial: { danio: 90 } },      // de cerca, 2 escopetazos
+  laser: { especial: { danioPorSegundo: 130 } },             // hay que mantenerlo encima ~0.8 s
+  lanzacohetes: { danio: 85, especial: { danio: 35 } },      // `especial.danio` = de cada cohete
+  espada: { danio: [34, 45], especial: { danio: [55, 65] } }, // 3 tajos, o embestida y un tajo
+};
+
+const ARMAS_DUELO = Object.fromEntries(Object.entries(ARMAS).map(([id, arma]) => {
+  const { especial, ...resto } = DUELO[id];
+  return [id, { ...arma, ...resto, especial: { ...arma.especial, ...especial } }];
+}));
+
+/** Los datos de las armas en un modo: 'duelo', 'coop' o null (un jugador). */
+export const armasDe = (modo) => (modo === 'duelo' ? ARMAS_DUELO : ARMAS);
+
 /** Ids ordenados por ranura (tecla 1, 2, 3...). */
 export const ORDEN = Object.keys(ARMAS).sort((a, b) => ARMAS[a].ranura - ARMAS[b].ranura);

@@ -32,7 +32,7 @@ export class Lanzacohetes extends Arma {
   }
 
   especial(ctx) {
-    const d = this.def, e = d.especial;
+    const d = this.def, e = d.especial, danio = e.danio ?? d.danio;
     const origen = this.camara.position.clone();
     origen.y -= 0.1;
     const dir = this.direccionApuntada(ctx, origen);
@@ -51,10 +51,10 @@ export class Lanzacohetes extends Arma {
         desde: origen.clone().addScaledVector(dir, 0.35).addScaledVector(derecha, 0.1 * lado).addScaledVector(arriba, 0.1 * alto),
         direccion,
         velocidad: d.velocidad,
-        danio: d.danio,
+        danio,
         delJugador: true,
         tipo: 'cohete',
-        explosion: { radio: d.radioExplosion, danio: d.danio, autodanio: e.autodanio },
+        explosion: { radio: d.radioExplosion, danio, autodanio: e.autodanio },
       });
     }
 
