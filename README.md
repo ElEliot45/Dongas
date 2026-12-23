@@ -93,3 +93,15 @@ Dongas/
 - **Depurar**: en `npm run dev` existe `window.juego` en la consola
   (`juego.ctx.jugador`, `juego.ctx.enemigos`, `juego.jugarSinRaton()`,
   `juego.inventario.darTodo()`…).
+
+## Servidor con Docker
+
+```bash
+docker compose up -d --build   # http://localhost:8787
+docker compose down
+```
+
+Para abrirlo a internet con un túnel de Cloudflare, copia `.env.example` como `.env`
+y pon ahí el token (no se sube a git). En el panel del túnel, el servicio es
+`http://dongas:8787`. No enciendas el mismo túnel en dos equipos a la vez: las salas
+viven en la memoria de cada servidor.

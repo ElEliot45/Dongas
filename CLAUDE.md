@@ -32,8 +32,9 @@ assets se generan por código (`npm run assets`). Estructura y controles: ver
 - `src/mundo/nivel.js`, `src/armas/definiciones.js` y `src/config.js` los
   importa también el servidor (`servidor/`): deben quedar **puros**, sin
   Three.js ni DOM.
-- Multijugador: cooperativo + deathmatch por internet. Está **en pausa**; al
-  retomarlo, migrar primero a Cloudflare Workers + Durable Objects.
+- Multijugador: cooperativo + deathmatch por internet. El servidor
+  Node corre en Docker y sale a internet por un túnel de Cloudflare (ver README);
+  ya no se planea migrar a Workers.
 - Si cambias la punta de las armas en `tools/arsenal.mjs`, actualiza
   `PUNTA_ARMA` en `src/ui/hud.js` (de ahí sale `BOCA`, el origen de los rayos).
 - Comprobar con `npx vite build` y probar en `npm run dev`. En desarrollo,

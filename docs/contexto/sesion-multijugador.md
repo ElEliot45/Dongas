@@ -52,6 +52,9 @@ Explicación completa: `docs/guia-multiplayer.md`.
 - El servidor importa `src/config.js`, `src/mundo/nivel.js`, `src/mundo/mapas/estacion.js` y
   `src/armas/definiciones.js`: **deben seguir sin Three.js ni DOM**.
 
+**Actualización 2026-12-23:** el paso 1 se sustituye por Docker + túnel de Cloudflare
+(`docker-compose.yml`). Falta también elegir mapa por sala y subir el cupo a 10.
+
 **Pendiente, en este orden**
 1. **Migrar a Cloudflare Workers + Durable Objects.** Un solo Worker sirve `dist/` y cada sala es
    un Durable Object. Cloudflare Pages solo no basta: no puede definir Durable Objects. Se

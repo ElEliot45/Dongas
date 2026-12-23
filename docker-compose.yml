@@ -1,0 +1,23 @@
+# Solo en esta PC:   docker compose up -d --build   → http://localhost:8787
+# Con el túnel:      copia .env.example como .env, pon el token y usa el mismo comando
+name: dongas
+
+services:
+  dongas:
+    build: .
+    init: true # para que se apague al momento con `docker compose down`
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787" # solo esta PC; desde fuera se entra por el túnel
+
+  # Conecta con Cloudflare. En su panel, el servicio es http://dongas:8787
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunel] # lo activa COMPOSE_PROFILES en .env
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    restart: unless-stopped
+    depends_on:
+      dongas:
+        condition: service_healthy
