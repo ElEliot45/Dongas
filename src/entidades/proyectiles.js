@@ -39,9 +39,10 @@ export class Proyectiles {
 
   /**
    * @param op.tipo       'plasma' (por defecto), 'cohete' o 'bala' (rifle del legionario)
-   * @param op.explosion  { radio, danio, autodanio }: al chocar crea una explosión
+   * @param op.ajeno      lo disparó otro jugador: solo se ve, el daño lo cuenta quien disparó
+   * @param op.explosion  { radio, danio, autodanio, soloJugador? }: al chocar crea una explosión
    */
-  disparar({ desde, direccion, velocidad, danio, delJugador, tipo = 'plasma', explosion = null }) {
+  disparar({ desde, direccion, velocidad, danio, delJugador, tipo = 'plasma', explosion = null, ajeno = false }) {
     const clave = tipo === 'cohete' || tipo === 'bala' ? tipo : delJugador ? 'jugador' : 'enemigo';
     const tam = TAMANO[clave];
     const sprite = new Billboard(null, { ancho: tam, alto: tam, centrado: true, material: this.material[clave] });
@@ -50,11 +51,12 @@ export class Proyectiles {
     this.activos.push({
       sprite,
       pos: sprite.mesh.position,
-      vel: direccion.clone().multiplyScalar(velocidad),
+      vel: new THREE.Vector3().copy(direccion).multiplyScalar(velocidad),
       danio,
       delJugador,
       tipo,
       explosion,
+      ajeno,
       edad: 0,
       humo: 0,
     });
@@ -76,7 +78,11 @@ export class Proyectiles {
           return this.terminar(p, ctx);
         }
 
-        if (p.delJugador) {
+        if (p.ajeno) {
+          // en cooperativo atraviesa a los compañeros, incluido tú
+          if ((!ctx.companeros.length && jugador.contiene(p.pos))
+            || ctx.enemigos.some((e) => e.vivo && e.id !== p.ajeno && e.contiene(p.pos))) return this.terminar(p, ctx);
+        } else if (p.delJugador) {
           const victima = enemigos.find((e) => e.vivo && e.contiene(p.pos));
           if (victima) {
             // el cohete no hiere al tocar: todo el daño lo hace su explosión
@@ -86,6 +92,8 @@ export class Proyectiles {
         } else if (jugador.contiene(p.pos)) {
           if (!p.explosion) jugador.herir(p.danio, ctx);
           return this.terminar(p, ctx);
+        } else if (ctx.companeros.some((c) => c.vivo && c.contiene(p.pos))) {
+          return this.terminar(p, ctx); // su propio juego le cuenta el daño
         }
       }
       if (p.edad > VIDA_MAX) return this.terminar(p, ctx, false);
@@ -131,12 +139,13 @@ export class Proyectiles {
   desviarEnCono(origen, adelante, alcance, cosLimite) {
     let n = 0;
     for (const p of this.activos) {
-      if (p.delJugador) continue;
+      if (p.delJugador || p.ajeno) continue;
       const vx = p.pos.x - origen.x, vz = p.pos.z - origen.z;
       const d = Math.hypot(vx, vz);
       if (d > alcance || (d > 0.1 && (adelante.x * vx + adelante.z * vz) / d < cosLimite)) continue;
       p.vel.multiplyScalar(-1.5);
       p.delJugador = true;
+      if (p.explosion) p.explosion = { ...p.explosion, soloJugador: false };
       p.edad = 0;
       if (p.tipo === 'plasma') p.sprite.mesh.material = this.material.jugador;
       n++;
@@ -150,7 +159,7 @@ export class Proyectiles {
     // retrocede un poco para que el impacto no quede dentro de la pared
     const pos = p.pos.clone().addScaledVector(p.vel, -0.02);
     if (p.explosion) {
-      ctx.explosiones.crear(pos, p.explosion, ctx);
+      ctx.explosiones.crear(pos, p.explosion, ctx, { soloVer: !!p.ajeno });
       return false;
     }
     if (conImpacto) {

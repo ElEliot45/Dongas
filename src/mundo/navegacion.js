@@ -10,14 +10,16 @@ const OPUESTO = [1, 0, 3, 2]; // índice en LADOS del sentido contrario
 const CUERPO = 0.36; // medio ancho del más grande (el Bruto), con un poco de holgura
 
 export class CampoDeFlujo {
-  constructor(nivel) {
+  /** @param otro  un campo del mismo nivel: comparte sus pasos, que cuestan de calcular */
+  constructor(nivel, otro = null) {
     this.nivel = nivel;
     const { ancho, alto } = nivel;
     this.volando = new Int32Array(ancho * alto).fill(-1);
     this.andando = new Int32Array(ancho * alto).fill(-1);
     this.objetivo = -1;
     // pasos[casilla]: un bit por lado al que se puede pasar andando (el nivel no cambia)
-    this.pasos = new Uint8Array(ancho * alto);
+    this.pasos = otro?.pasos ?? new Uint8Array(ancho * alto);
+    if (otro) return;
     for (let z = 0; z < alto; z++) for (let x = 0; x < ancho; x++) {
       if (!this.libre(x, z)) continue;
       LADOS.forEach(([dx, dz], i) => {

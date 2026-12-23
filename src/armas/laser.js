@@ -167,6 +167,13 @@ export class Laser extends Arma {
     this.cambiarEstado(false, ctx);
   }
 
+  interrumpir(ctx) {
+    super.interrumpir(ctx);
+    this.cancelarCarga();
+    this.gigante = 0;
+    this.hazGigante.visible = false;
+  }
+
   get cuadro() { return this.activo || this.gigante > 0 ? 1 : 0; }
 
   get retroceso() {

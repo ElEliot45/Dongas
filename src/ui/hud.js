@@ -1,9 +1,12 @@
 // Interfaz en HTML sobre el canvas: arma en primera persona, mira, barra de
 // estado (salud, munición, ranuras de armas, hostiles), avisos, destello de
 // daño y pantallas (inicio, pausa, muerte, victoria).
-import { asset } from '../config.js';
+import { asset, CONFIG } from '../config.js';
 
 const ICONOS = 8; // cuadros de objetos.png
+const CARAS = 6;  // cuadros del retrato (tools/caras.mjs): 0 sano ... 4 a punto de caer, 5 muerto
+/** Cuadro del retrato según la fracción de vida: uno por cada 20 %. */
+const etapaCara = (vida) => (vida <= 0 ? 5 : Math.min(4, Math.floor((1 - vida) * 5)));
 // Boca del cañón, en píxeles del sprite desde la esquina inferior derecha del cuadro
 // (todas las hojas comparten esa esquina). Es W - PUNTA[0], H - PUNTA[1] en tools/arsenal.mjs.
 const PUNTA_ARMA = [240 - 70, 144 - 62];
@@ -29,9 +32,16 @@ export class Hud {
       <div class="mano" hidden></div>
       <div class="arma"></div>
       <div class="aviso" data-aviso></div>
+      <div class="estado">
+        <div class="medidores">
+          <span class="etiqueta">SALUD</span><span class="valor" data-vida>100</span>
+          <div class="medidor"><div class="relleno vida" data-relleno-vida></div></div>
+          <span class="etiqueta">ESCUDO</span><span class="valor escudo" data-escudo>0</span>
+          <div class="medidor"><div class="relleno escudo" data-relleno-escudo></div></div>
+        </div>
+        <div class="cara"></div>
+      </div>
       <div class="barra">
-        <div class="dato"><span class="etiqueta">SALUD</span><span class="valor" data-vida>100</span></div>
-        <div class="dato"><span class="etiqueta">ESCUDO</span><span class="valor escudo" data-escudo>0</span></div>
         <div class="dato municion">
           <span class="etiqueta" data-etiqueta-municion>ENERGÍA</span>
           <div class="medidor" data-medidor><div class="relleno" data-energia></div></div>
@@ -44,7 +54,7 @@ export class Hud {
               <div class="icono" style="background-image:url('${urlIconos}');background-position:${posicionCuadro(r.icono, ICONOS)}"></div>
             </div>`).join('')}
         </div>
-        <div class="dato"><span class="etiqueta">HOSTILES</span><span class="valor" data-enemigos>0</span></div>
+        <div class="dato"><span class="etiqueta" data-etiqueta-contador></span><span class="valor" data-contador>0</span></div>
       </div>
       <div class="pantalla" data-pantalla>
         <h1 data-titulo></h1>
@@ -65,7 +75,12 @@ export class Hud {
       medidor: $('[data-medidor]'),
       energia: $('[data-energia]'),
       municion: $('[data-municion]'),
-      enemigos: $('[data-enemigos]'),
+      contador: $('[data-contador]'),
+      etiquetaContador: $('[data-etiqueta-contador]'),
+      estado: $('.estado'),
+      cara: $('.cara'),
+      rellenoVida: $('[data-relleno-vida]'),
+      rellenoEscudo: $('[data-relleno-escudo]'),
       ranuras: Object.fromEntries(ranuras.map((r) => [r.id, raiz.querySelector(`[data-ranura="${r.id}"]`)])),
       pantalla: $('[data-pantalla]'),
       titulo: $('[data-titulo]'),
@@ -128,15 +143,19 @@ export class Hud {
    * @param estado.municion  { tipo: 'barra' | 'numero' | 'nada', valor, etiqueta }
    * @param estado.ranuras   { actual, tiene: Set }
    */
-  actualizar(dt, { vida, escudo, municion, ranuras, enemigos, arma }) {
+  actualizar(dt, { vida, escudo, municion, ranuras, contador, arma }) {
     this.poner('vida', Math.ceil(vida), (v) => {
       this.el.vida.textContent = v;
       this.el.vida.classList.toggle('critico', v <= 25);
+      this.el.rellenoVida.style.width = `${(v / CONFIG.jugador.vida) * 100}%`;
+      this.el.rellenoVida.classList.toggle('critico', v <= 25);
+      this.el.cara.style.backgroundPosition = posicionCuadro(etapaCara(v / CONFIG.jugador.vida), CARAS);
     });
 
     this.poner('escudo', Math.ceil(escudo), (v) => {
       this.el.escudo.textContent = v;
       this.el.escudo.classList.toggle('vacio', v === 0);
+      this.el.rellenoEscudo.style.width = `${(v / CONFIG.jugador.escudoMaximo) * 100}%`;
     });
 
     this.poner('etiquetaMunicion', municion.etiqueta, (v) => (this.el.etiquetaMunicion.textContent = v));
@@ -160,7 +179,8 @@ export class Hud {
         el.classList.toggle('tiene', ranuras.tiene.has(id));
       }
     });
-    this.poner('enemigos', enemigos, (v) => (this.el.enemigos.textContent = v));
+    this.poner('contador', contador.valor, (v) => (this.el.contador.textContent = v));
+    this.poner('etiquetaContador', contador.etiqueta, (v) => (this.el.etiquetaContador.textContent = v));
 
     this.poner('cuadroArma', arma.cuadro, () => (this.el.arma.style.backgroundPosition = posicionCuadro(arma.cuadro, this.cuadrosArma)));
     this.poner('arma', transformacion(arma.balanceo, arma.bajada), (v) => (this.el.arma.style.transform = v));
@@ -169,7 +189,7 @@ export class Hud {
       this.poner('mano', transformacion(arma.balanceoMano, arma.bajadaMano), (v) => (this.el.mano.style.transform = v));
     }
 
-    this.intensidadDanio = Math.max(0, this.intensidadDanio - dt * 2.5);
+    this.intensidadDanio = Math.max(0, this.intensidadDanio - dt * 1.8);
     this.poner('danio', this.intensidadDanio.toFixed(2), (v) => (this.el.danio.style.opacity = v));
 
     this.tiempoAviso = Math.max(0, this.tiempoAviso - dt);
@@ -182,10 +202,26 @@ export class Hud {
     this.tiempoAviso = 1.8;
   }
 
-  /** @param conEscudo  true si el escudo lo paró todo: el destello es azul */
-  recibirDanio(conEscudo = false) {
-    this.el.danio.classList.toggle('azul', conEscudo);
-    this.intensidadDanio = Math.min(0.8, this.intensidadDanio + 0.5);
+  /** Marco rojo en las orillas y sacudida del retrato. */
+  recibirDanio() {
+    this.intensidadDanio = Math.min(1, this.intensidadDanio + 0.85);
+    this.el.cara.getAnimations().forEach((a) => a.cancel());
+    this.el.cara.animate(
+      [{ translate: '0 0' }, { translate: '-5px 3px' }, { translate: '4px -2px' }, { translate: '-2px 1px' }, { translate: '0 0' }],
+      { duration: 220 },
+    );
+  }
+
+  /** Retrato del protagonista: la hoja de su color. */
+  cambiarCara(url) {
+    this.el.cara.style.backgroundImage = `url('${url}')`;
+  }
+
+  /** Mensaje grande sin salir de la partida: se quita con ocultarPantalla(). */
+  mostrarBreve(titulo, texto, accion) {
+    this.mostrarPantalla(titulo, '', accion);
+    this.el.texto.textContent = texto; // lleva el nombre de otro jugador: nunca como HTML
+    this.el.pantalla.classList.add('breve');
   }
 
   mostrarPantalla(titulo, texto, accion) {
@@ -196,7 +232,7 @@ export class Hud {
   }
 
   ocultarPantalla() {
-    this.el.pantalla.classList.remove('visible');
+    this.el.pantalla.classList.remove('visible', 'breve');
   }
 
   set juegoActivo(activo) {

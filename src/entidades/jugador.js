@@ -15,6 +15,7 @@ export class Jugador {
     this.controles = new PointerLockControls(camara, elemento);
     this.vida = J.vida;
     this.escudo = 0;
+    this.arbitro = null; // en todos contra todos, la vida la lleva el servidor: recibe (danio)
     this.suelo = 0;     // altura lógica del suelo (decide qué puedes pisar)
     this.pies = 0;      // altura visual de los pies (suavizada)
     this.vy = 0;
@@ -29,8 +30,12 @@ export class Jugador {
   }
 
   /** Lo pone en el inicio de un mapa. */
-  colocar({ x, z, angulo }) {
-    this.camara.position.set(x, J.alturaOjos, z);
+  colocar({ x, y = 0, z, angulo }) {
+    this.pies = this.suelo = y;
+    this.vy = 0;
+    this.enSuelo = true;
+    this.embestida = null;
+    this.camara.position.set(x, y + J.alturaOjos, z);
     this.camara.rotation.set(0, angulo, 0);
   }
 
@@ -49,6 +54,9 @@ export class Jugador {
     this.embestida = { x: dir.x / l, z: dir.z / l, velocidad: distancia / duracion, queda: duracion };
   }
 
+  /** ¿Le falta salud (o escudo)? */
+  leSirve(que) { return this.vivo && this[que] < (que === 'vida' ? J.vida : J.escudoMaximo); }
+
   /** Suma salud o escudo sin pasarse del máximo. Devuelve false si ya estaba lleno. */
   recuperar(que, puntos) {
     const maximo = que === 'vida' ? J.vida : J.escudoMaximo;
@@ -59,13 +67,20 @@ export class Jugador {
 
   herir(danio, ctx) {
     if (!this.vivo || danio <= 0) return;
+    if (this.arbitro) return this.arbitro(danio);
     // el escudo se gasta primero; solo lo que sobra llega a la salud
     const parado = Math.min(this.escudo, danio);
     this.escudo -= parado;
     this.vida = Math.max(0, this.vida - (danio - parado));
-    ctx.hud.recibirDanio(parado === danio);
+    ctx.hud.recibirDanio();
     ctx.sfx.dolorJugador();
     if (!this.vivo) ctx.alMorirJugador();
+  }
+
+  /** Muerto en espera de reaparecer: la cámara cae al suelo. */
+  caer(dt) {
+    this.pos.y += (this.pies + 0.16 - this.pos.y) * Math.min(1, dt * 7);
+    this.balanceo = 0;
   }
 
   actualizar(dt, entrada, nivel, sfx) {

@@ -21,9 +21,10 @@ export class Objetos {
       sprite.cuadro(def.icono);
       sprite.mesh.position.set(x, 0, z);
       escena.add(sprite.mesh);
-      return { tipo, id, x, z, sprite, fase: i * 1.7, activo: true };
+      return { i, tipo, id, x, z, sprite, fase: i * 1.7, activo: true, pedido: -1 };
     });
     this.tiempo = 0;
+    this.pedir = null; // (i) → pedírselo al servidor (todos contra todos)
   }
 
   actualizar(dt, ctx) {
@@ -41,24 +42,37 @@ export class Objetos {
       if (dx * dx + dz * dz > RADIO_RECOGER * RADIO_RECOGER) continue;
       if (Math.abs(jugador.pies - (base - 0.12)) > 0.6) continue; // en otro piso (puente)
 
-      const recogido = o.tipo === 'arma'
-        ? inventario.darArma(o.id)
-        : o.tipo === 'cura'
-          ? jugador.recuperar(CURAS[o.id].da, CURAS[o.id].puntos)
-          : inventario.agregarMunicion(o.id, MUNICION[o.id].caja);
-      if (!recogido) continue; // lleno: se queda en el mapa
+      const sirve = o.tipo === 'cura' ? jugador.leSirve(CURAS[o.id].da) : inventario.leSirve(o.tipo, o.id);
+      if (!sirve) continue; // lleno: se queda en el mapa
 
-      o.activo = false;
-      o.sprite.destruir();
-      if (o.tipo === 'cura') {
-        const { nombre, da, puntos } = CURAS[o.id];
-        ctx.sfx.curar(da);
-        ctx.hud.aviso(`${nombre} +${puntos}`);
+      if (this.pedir) { // lo reparte el servidor: se espera su respuesta
+        if (this.tiempo - o.pedido < 0.4 && o.pedido >= 0) continue;
+        o.pedido = this.tiempo;
+        this.pedir(o.i);
         continue;
       }
-      ctx.sfx.recoger(o.tipo === 'arma');
-      const nombre = o.tipo === 'arma' ? ARMAS[o.id].nombre : `${MUNICION[o.id].nombre} +${MUNICION[o.id].caja}`;
-      ctx.hud.aviso(o.tipo === 'arma' ? `¡${nombre}!` : nombre);
+      this.mostrar(o.i, false);
+      if (o.tipo === 'cura') jugador.recuperar(CURAS[o.id].da, CURAS[o.id].puntos);
+      this.entregar(o.i, ctx);
     }
+  }
+
+  /** Pone o quita del mapa el objeto número `i`. */
+  mostrar(i, activo) {
+    this.objetos[i].activo = this.objetos[i].sprite.mesh.visible = activo;
+  }
+
+  /** Da el objeto al jugador, con su sonido y su aviso (los puntos de las curas van aparte). */
+  entregar(i, ctx) {
+    const { tipo, id } = this.objetos[i], { inventario, sfx, hud } = ctx;
+    if (tipo === 'cura') {
+      sfx.curar(CURAS[id].da);
+      hud.aviso(`${CURAS[id].nombre} +${CURAS[id].puntos}`);
+      return;
+    }
+    if (tipo === 'arma') inventario.darArma(id);
+    else inventario.agregarMunicion(id, MUNICION[id].caja);
+    sfx.recoger(tipo === 'arma');
+    hud.aviso(tipo === 'arma' ? `¡${ARMAS[id].nombre}!` : `${MUNICION[id].nombre} +${MUNICION[id].caja}`);
   }
 }

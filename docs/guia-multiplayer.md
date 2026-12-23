@@ -12,6 +12,9 @@ simulado y el juego en el navegador.
 **Al terminar esta etapa**, cada jugador ve a los otros, pero los enemigos y los disparos siguen
 siendo locales: cada quien tiene los suyos. Es lo esperado hasta el paso 9.
 
+> El juego ya va más adelante que esta guía: disparos y vida compartidos se explican en
+> `docs/contexto/sesion-multijugador.md`.
+
 ## Índice
 
 0. La idea: quién decide la verdad

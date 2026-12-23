@@ -25,15 +25,46 @@ enemigos, mapa, sprites) lo hizo otra sesión en paralelo y tiene sus propias no
 caracteres, movimiento validado en el servidor e interpolación de los demás jugadores.
 Explicación completa: `docs/guia-multiplayer.md`.
 
-**Qué no se comparte todavía:** enemigos, disparos, daño, objetos y puntos. Los modos `coop` y
-`duelo` se comportan igual. Los demás jugadores son
+**Qué se comparte:** todo. Disparos, vida, escudo, muertes, reaparición (3 s), objetos (vuelven a los
+20 s), puntos y, en `coop`, los enemigos. Reglas comunes en `servidor/partida.js`; cada modo añade las
+suyas (`duelo.js`, `coop.js`). La tabla de puntos se ve con Tab, al morir y al ganar.
+
+**Cooperativo**
+- La lógica de un enemigo es `src/entidades/cerebro.js`, sin Three.js: en solitario la usa
+  `enemigo.js` y en cooperativo corre en el servidor. Cambiarla ahí afecta a los dos.
+- Cada enemigo persigue al jugador más cercano (antes, al que ve). La foto solo lleva los que cambiaron.
+- El servidor avisa de cada proyectil (`tiro`); vuela en cada cliente y **cada quien cuenta si le dio
+  a él**, para que esquivar dependa de lo que se ve. Los golpes cuerpo a cuerpo los decide el servidor.
+- Sin fuego amigo. Al morir conservas las armas y vuelves al inicio, o lejos si hay enemigos allí.
+- Las armas del mapa son una para cada jugador; munición y curas, del primero que llega.
+- Con el mapa limpio, a los 10 s empieza otra ronda desde cero (también los puntos).
+- Quien está en el menú aún no cuenta (`enJuego`): ni se le ve ni lo atacan. En pausa sí.
+
+Los demás jugadores son
 calamares astronautas de 10 colores (`tools/jugadores.mjs`, `src/red/colores.js`), con 8 vistas
-según el ángulo (`vistaDesde`). Sus cuadros de disparo, dolor y muerte aún no se usan.
+según el ángulo (`vistaDesde`). 
+
+**Cómo viaja un disparo**
+1. El arma dispara igual que siempre: `ctx.enemigos` contiene a los demás jugadores (`Remoto`) o, en
+   cooperativo, a los `EnemigoRemoto`; los dos tienen la misma forma que un `Enemigo`, y avisa con `ctx.alDisparar` → mensaje `disparo`, solo para verlo.
+2. Si acierta, `Remoto.herir()` acumula el daño y cada 50 ms sale un `golpe`:
+   `g: [[id, daño]]` para jugadores y `e: [[índice, daño, continuo]]` para enemigos.
+3. El servidor recorta el daño (`permitido`), gasta escudo y luego vida, y difunde `vida` y `muerte`.
+   Tu propia vida también llega de ahí (`jugador.arbitro`).
+
+Quien dispara decide si acertó (cuenta lo que vio en su pantalla, así que no hace falta compensar la
+latencia). A cambio, un cliente modificado podría mentir sobre su puntería: el servidor solo limita
+cuánto daño puede hacer, no comprueba la línea de visión. Aceptable entre amigos.
 
 | Archivo | Función |
 |---|---|
 | `servidor/index.js` | HTTP + WebSocket + lista de salas (puerto 8787 o `PORT`) |
 | `servidor/sala.js` | Una partida: valida posiciones y reparte la foto 20 veces por segundo |
+| `servidor/partida.js` | Reglas comunes: vida, muertes, reaparición, objetos y puntos |
+| `servidor/duelo.js` / `coop.js` | Lo propio de cada modo |
+| `src/red/enemigosRemotos.js` | Dibuja los enemigos que piensa el servidor |
+| `src/ui/marcador.js` | Tabla de puntos |
+| `src/red/disparosRemotos.js` | Dibuja y hace sonar los disparos de los demás (sin daño) |
 | `src/red/protocolo.js` | Mensajes y constantes que comparten ambos lados |
 | `src/red/conexion.js` | WebSocket del navegador |
 | `src/red/interpolacion.js` | Matemática pura (posición y ángulo) |
@@ -49,14 +80,15 @@ según el ángulo (`vistaDesde`). Sus cuadros de disparo, dolor y muerte aún no
 - Cada cliente calcula su movimiento y el servidor lo valida con una reserva de distancia, para no
   acusar por error cuando los mensajes llegan en ráfagas. La velocidad permitida incluye la
   embestida de la espada.
-- Daño, vida, enemigos y puntos los decidirá el servidor. Los clientes enviarán intenciones
-  ("disparé hacia allá"), no resultados.
+- Vida, bajas y enemigos los decide el servidor. Los aciertos los
+  informa quien dispara (ver arriba).
 - El servidor importa `src/config.js`, `src/mundo/nivel.js`, `src/mundo/mapas/estacion.js` y
   `src/armas/definiciones.js`: **deben seguir sin Three.js ni DOM**.
 
 **Actualización 2026-12-23:** el paso 1 se sustituye por Docker + túnel de Cloudflare
 (`docker-compose.yml`). Hecho también: menú activado, mapa por sala (`mapa` en `crear` y `bienvenida`)
-y cupo de 10. Sigue el paso 3 en adelante.
+y cupo de 10. Hechos también los pasos 3, 4 y 5. Ideas sin empezar: límite de bajas o de tiempo
+en `duelo`, reconexión, nombres sobre las cabezas y más enemigos cuantos más jugadores.
 
 **Pendiente, en este orden**
 1. **Migrar a Cloudflare Workers + Durable Objects.** Un solo Worker sirve `dist/` y cada sala es
@@ -108,6 +140,8 @@ npm install
 npm run dev         # juego en http://localhost:5173
 npm run servidor    # en otra terminal; solo para el multijugador
 npm run prueba:red  # prueba automática, con el servidor encendido
+npm run prueba:duelo # reglas de todos contra todos (no necesita servidor)
+npm run prueba:coop  # reglas del cooperativo (no necesita servidor)
 npm run build
 ```
 

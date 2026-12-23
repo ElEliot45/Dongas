@@ -14,6 +14,7 @@ const CONTROLES = [
   [['Click derecho'], 'Ataque especial'],
   [['1', '–', '5'], 'Elegir arma'],
   [['Rueda'], 'Cambiar de arma'],
+  [['Tab'], 'Tabla de puntos (multijugador)'],
   [['Esc'], 'Pausa'],
 ];
 

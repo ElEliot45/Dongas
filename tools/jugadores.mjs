@@ -10,14 +10,14 @@ import { fogonazo } from './lib/sombreado.mjs';
 import { Escena3D, circulo, chaflan } from './lib/escena3d.mjs';
 import { con, giro, columna, miembro } from './lib/modelado.mjs';
 import { tentaculo } from './lib/tentaculo.mjs';
-import { COLORES } from '../src/red/colores.js';
+import { COLORES, SANGRE } from '../src/red/colores.js';
 
 const LADO = 128, CUADROS = 6, VISTAS = 8;
 const LUZ_ON = { luz: true };
 const TRAJE = [122, 134, 160], CLARO = [186, 196, 214], OSC = [42, 48, 64], ARMA = [66, 72, 90];
 const CASCO = { h: 49, radio: 12.4 }; // burbuja de cristal
 
-function jugador({ piel, luz: neon = piel, contorno = [8, 10, 14] }, f, vista) {
+function jugador({ piel, luz: neon = piel, contorno = [8, 10, 14], sangre = SANGRE }, f, vista) {
   const ataque = f === 3, dolor = f === 4, muerto = f === 5;
   const e = new Escena3D(LADO, LADO, { foco: 405, centro: [LADO / 2, LADO / 2] });
   e.grano = 0.45;
@@ -118,7 +118,7 @@ function jugador({ piel, luz: neon = piel, contorno = [8, 10, 14] }, f, vista) {
 
   // ---------- composición ----------
   const r = new Raster(LADO, LADO);
-  if (muerto) r.elipse(LADO / 2, LADO - 9, 52, 6, mezclar(piel, [0, 0, 0], 0.55));
+  if (muerto) r.elipse(LADO / 2, LADO - 9, 52, 6, mezclar(sangre, [0, 0, 0], 0.3)); // charco
   const m = e.raster(contorno);
   if (contorno[0] + contorno[1] + contorno[2] > 200) m.contorno(contorno); // de neón: doble de grueso
   if (dolor) m.tenir([0, 0, LADO, LADO], [255, 255, 255], 0.4);

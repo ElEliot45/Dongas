@@ -3,6 +3,7 @@
 let ctx = null;
 let maestro = null;
 let bufferRuido = null;
+let cercania = 1; // volumen de lo que suena ahora (ver aDistancia)
 
 /** El navegador solo permite audio tras una interacción: llámalo en un click. */
 export function iniciarAudio() {
@@ -19,6 +20,7 @@ export function iniciarAudio() {
 }
 
 function envolvente(vol, dur, retardo) {
+  vol = Math.max(vol * cercania, 0.0002);
   const g = ctx.createGain();
   const t = ctx.currentTime + retardo;
   g.gain.setValueAtTime(0.0001, t);
@@ -56,6 +58,14 @@ function ruido({ dur, vol = 0.3, desde = 2000, hasta = desde, retardo = 0 }) {
 
 /** Volumen según la distancia al jugador (0 = lejos). */
 export const atenuar = (distancia, alcance = 25) => Math.max(0, 1 - distancia / alcance);
+
+/** Ejecuta `fn` (uno o varios sfx) más bajo: `v` = 0..1. Para los disparos de los demás. */
+export function aDistancia(v, fn) {
+  if (v <= 0.01) return;
+  cercania = v;
+  fn();
+  cercania = 1;
+}
 
 export const sfx = {
   disparo() {

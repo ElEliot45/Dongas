@@ -93,16 +93,52 @@ canvas {
   mix-blend-mode: screen;
 }
 
-/* ---------- Daño ---------- */
+/* ---------- Daño: un marco rojo fino, que no tape la vista ---------- */
 #hud .danio {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 35%, rgba(255, 0, 0, 0.75));
+  border: 8px solid rgba(255, 50, 40, 0.85);
+  box-shadow: inset 0 0 80px 10px rgba(255, 30, 20, 0.7);
   opacity: 0;
 }
 
-#hud .danio.azul {
-  background: radial-gradient(ellipse at center, transparent 45%, rgba(50, 140, 255, 0.6));
+/* ---------- Salud, escudo y retrato (arriba a la derecha) ---------- */
+#hud .estado {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  background: linear-gradient(90deg, rgba(8, 12, 22, 0.35), var(--panel) 40%);
+  border: 2px solid #3a4660;
+}
+
+#hud .medidores {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: clamp(130px, 13vw, 200px);
+}
+
+#hud .medidores .valor {
+  font-size: 22px;
+  line-height: 1;
+}
+
+#hud .medidores .medidor {
+  grid-column: 1 / -1;
+  height: 8px;
+  margin-bottom: 6px;
+}
+
+#hud .cara {
+  width: clamp(96px, 13vh, 144px);
+  aspect-ratio: 1;
+  background: #070a12 0 0 / 600% 100% no-repeat;
+  image-rendering: pixelated;
 }
 
 /* ---------- Barra de estado ---------- */
@@ -222,6 +258,21 @@ canvas {
   box-shadow: 0 0 10px rgba(95, 212, 255, 0.6);
 }
 
+#hud .relleno.vida {
+  background: linear-gradient(90deg, #b8561b, var(--naranja));
+  box-shadow: 0 0 8px rgba(255, 154, 60, 0.5);
+  transition: width 0.15s;
+}
+
+#hud .relleno.vida.critico {
+  background: var(--rojo);
+}
+
+#hud .relleno.escudo {
+  background: linear-gradient(90deg, #1b55b8, #5cb4ff);
+  transition: width 0.15s;
+}
+
 /* ---------- Pantallas ---------- */
 #hud .pantalla {
   position: absolute;
@@ -239,6 +290,19 @@ canvas {
 
 #hud .pantalla.visible {
   display: flex;
+}
+
+/* en multijugador, al morir o ganar: se sigue viendo la partida y no hace falta click */
+#hud .pantalla.breve {
+  justify-content: flex-start;
+  padding-top: 13vh;
+  gap: 10px;
+  background: rgba(20, 4, 26, 0.45);
+  pointer-events: none;
+}
+
+body:not(.jugando) #hud .pantalla.breve {
+  display: none; /* en pausa manda el menú */
 }
 
 #hud .pantalla h1 {
@@ -267,6 +331,64 @@ canvas {
 #hud .pantalla .accion {
   color: var(--naranja);
   animation: parpadeo 1.2s steps(2) infinite;
+}
+
+/* ---------- Tabla de puntos ---------- */
+#marcador {
+  position: fixed;
+  top: 40vh;
+  left: 50%;
+  z-index: 15;
+  display: none;
+  min-width: min(440px, 90vw);
+  padding: 8px 14px 12px;
+  background: var(--panel);
+  border: 2px solid #3a4660;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#marcador.visible {
+  display: block;
+}
+
+#marcador table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(13px, 2vh, 17px);
+}
+
+#marcador th {
+  padding: 4px 10px;
+  color: #8b98b3;
+  font-size: 12px;
+  font-weight: normal;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+#marcador td {
+  padding: 1px 10px;
+  color: #dfe7f5;
+  text-align: right;
+}
+
+#marcador :is(th, td):nth-child(2) {
+  width: 100%;
+  text-align: left;
+}
+
+#marcador .yo td {
+  color: var(--naranja);
+  background: rgba(255, 154, 60, 0.12);
+}
+
+#marcador i {
+  display: block;
+  width: clamp(18px, 3.4vh, 30px);
+  aspect-ratio: 1;
+  background: 0 0 / 600% 100% no-repeat;
+  image-rendering: pixelated;
 }
 
 /* Arma, mira y barra solo mientras se juega */

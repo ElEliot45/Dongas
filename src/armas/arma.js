@@ -118,6 +118,9 @@ export class Arma {
   /** Se llama al guardar el arma (el láser apaga su rayo aquí). */
   alGuardar() {}
 
+  /** Corta lo que esté haciendo (al morir). */
+  interrumpir(ctx) { this.alGuardar(ctx); }
+
   /** Destello de la luz del arma (una sola luz compartida, ver Inventario). */
   destello(ctx, color, intensidad) {
     ctx.luzArma.color.set(color);

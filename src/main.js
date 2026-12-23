@@ -4,16 +4,18 @@ import './style.css';
 import { CONFIG, asset } from './config.js';
 import { cargarAssets } from './nucleo/assets.js';
 import { Entrada } from './nucleo/entrada.js';
-import { iniciarAudio, sfx } from './nucleo/audio.js';
+import { aDistancia, atenuar, iniciarAudio, sfx } from './nucleo/audio.js';
 import { Nivel } from './mundo/nivel.js';
 import { construirNivel } from './mundo/construir.js';
 import { crearAmbiente } from './mundo/ambiente.js';
 import { CampoDeFlujo } from './mundo/navegacion.js';
 import { Jugador } from './entidades/jugador.js';
-import { Enemigo, separarEnemigos } from './entidades/enemigo.js';
+import { separarEnemigos } from './entidades/cerebro.js';
+import { Enemigo } from './entidades/enemigo.js';
 import { Proyectiles } from './entidades/proyectiles.js';
 import { Explosiones } from './entidades/explosiones.js';
 import { Objetos } from './entidades/objetos.js';
+import { Sangre } from './entidades/sangre.js';
 import { ARMAS, ORDEN } from './armas/definiciones.js';
 import { Inventario } from './armas/inventario.js';
 import { colocarBoca } from './armas/arma.js';
@@ -24,9 +26,12 @@ import { Laser } from './armas/laser.js';
 import { Lanzacohetes } from './armas/lanzacohetes.js';
 import { Espada } from './armas/espada.js';
 import { Hud } from './ui/hud.js';
+import { Marcador } from './ui/marcador.js';
 import { Menu } from './ui/menu.js';
 import { crearCamaraMenu } from './ui/camaraMenu.js';
 import { iniciarMultijugador } from './red/multijugador.js';
+import { COLORES } from './red/colores.js';
+import { NUEVA_RONDA_S, REAPARICION_S } from './red/protocolo.js';
 import { MAPAS } from './mundo/mapas/index.js';
 import estacion from './mundo/mapas/estacion.js';
 
@@ -49,10 +54,12 @@ async function iniciar() {
   const cielo = crearAmbiente(escena, assets);
 
   const hud = new Hud(ORDEN.map((id) => ({ id, ...ARMAS[id] })), assets.iconos);
+  const marcador = new Marcador();
   const entrada = new Entrada();
   const jugador = new Jugador(camara, renderer.domElement, nivel);
   const proyectiles = new Proyectiles(escena, assets);
   const explosiones = new Explosiones(escena, assets.sprites.explosion);
+  const sangre = new Sangre(escena);
 
   // Armas: una instancia de cada una; el inventario decide cuáles tienes
   const armas = {
@@ -68,28 +75,86 @@ async function iniciar() {
 
   // null si la URL no trae ?sala= (juego de un jugador)
   const red = iniciarMultijugador({
-    escena, camara, jugador,
-    alEntrar(id) { // llega cuando el servidor contesta, con el menú ya creado
-      const mapa = MAPAS.find((m) => m.id === id);
-      if (mapa !== nivel.datos) cargarMapa(mapa);
-      menu.lugar(mapa.nombre);
+    escena, camara, jugador, assets,
+    eventos: { // llegan cuando el servidor contesta, con todo lo demás ya creado
+      entrar({ mapa: id, pos, recogidos = [] }) {
+        const mapa = MAPAS.find((m) => m.id === id);
+        cargarMapa(mapa); // aunque sea la estación: los enemigos ya no son los de un jugador
+        menu.lugar(mapa.nombre);
+        ponerCara(red.color);
+        jugador.arbitro = red.herirme;
+        jugador.colocar({ ...pos, angulo: pos.a });
+        for (const i of recogidos) objetos.mostrar(i, false);
+      },
+      danio() {
+        hud.recibirDanio();
+        if (performance.now() - ultimoQuejido < 150) return; // el láser hiere muchas veces por segundo
+        ultimoQuejido = performance.now();
+        sfx.dolorJugador();
+      },
+      morir(autor) {
+        const duelo = red.modo === 'duelo';
+        if (duelo) inventario.reiniciar(ctx);
+        else inventario.arma.interrumpir(ctx); // en cooperativo conservas las armas
+        const texto = autor ? `Te eliminó ${autor.apodo}` : duelo ? 'Te eliminaste tú' : 'Te eliminaron los hostiles';
+        hud.mostrarBreve('HAS MUERTO', texto, `Reapareces en ${REAPARICION_S} segundos`);
+      },
+      matar(victima, porMi) {
+        aDistancia(atenuar(victima.distanciaA(jugador)), () => sfx.muerte('jugador'));
+        if (porMi) hud.aviso(`Eliminaste a ${victima.apodo}`);
+        else if (red.modo === 'coop') hud.aviso(`Cayó ${victima.apodo}`);
+      },
+      reaparecer(pos) {
+        jugador.colocar({ ...pos, angulo: pos.a });
+        if (sectorLimpio) avisarVictoria();
+        else hud.ocultarPantalla();
+      },
+      victoria() {
+        sectorLimpio = true;
+        if (jugador.vivo) avisarVictoria();
+      },
+      ronda() { // las posiciones y la vida llegan justo después, en 'reaparece'
+        sectorLimpio = false;
+        for (const o of objetos.objetos) objetos.mostrar(o.i, true);
+        inventario.reiniciar(ctx);
+        hud.aviso('¡Nueva ronda!');
+      },
+      recogido(i, porMi) {
+        objetos.mostrar(i, false);
+        if (porMi) objetos.entregar(i, ctx);
+      },
+      aparece(i) { objetos.mostrar(i, true); },
     },
   });
+  let ultimoQuejido = 0;
+  let sectorLimpio = false; // cooperativo: no queda ninguno y falta poco para la otra ronda
+  const avisarVictoria = () => hud.mostrarBreve('SECTOR DESPEJADO', `${nivel.datos.nombre}: no queda ni un hostil.`, `Nueva ronda en ${NUEVA_RONDA_S} segundos`);
+  const ponerCara = (color) => hud.cambiarCara(asset(`sprites/caras/${COLORES[color].id}.png`));
+  ponerCara(0); // verde, como las manos
 
   // estado: 'menu' | 'jugando' | 'pausa' | 'muerto' | 'victoria'
   let estado = 'menu';
-  const vivos = () => enemigos.filter((e) => e.vivo).length;
+  const vivos = () => ctx.enemigos.filter((e) => e.vivo).length;
 
   // Todo lo que los sistemas necesitan unos de otros
   const ctx = {
-    jugador, camara, proyectiles, explosiones, sfx, hud, inventario,
-    nivel: null, flujo: null, enemigos: [], // los pone cargarMapa()
+    jugador, camara, proyectiles, explosiones, sangre, sfx, hud, inventario,
+    nivel: null, enemigos: [], companeros: [], // los pone cargarMapa()
     luzArma: inventario.luz,
     /** Lo llama cada arma al disparar: (id, { origen, direccion, ... }). Para el multijugador. */
     alDisparar: null,
     hacerRuido(pos, radio) {
       for (const e of enemigos) if (e.vivo && e.pos.distanceTo(pos) < radio) e.despertar(ctx);
     },
+    // Lo que necesita el Cerebro de los enemigos (en cooperativo, esto lo hace servidor/coop.js)
+    objetivos: [jugador],
+    flujoDe: () => flujo,
+    sonido(e, nombre) {
+      const v = atenuar(e.distanciaA(jugador));
+      if (nombre === 'alerta' || nombre === 'muerte') sfx[nombre](e.id, v);
+      else sfx[nombre](v);
+    },
+    lanzar: (e, opciones) => proyectiles.disparar(opciones),
     alMorirEnemigo() {
       if (vivos() === 0) terminar('victoria');
     },
@@ -97,6 +162,7 @@ async function iniciar() {
       terminar('muerto');
     },
   };
+  if (red) red.ctx = ctx;
 
   /** Quita el mapa actual y pone otro: geometría, objetos, enemigos y jugador en su inicio. */
   function cargarMapa(datos) {
@@ -115,9 +181,15 @@ async function iniciar() {
     cielo.position.set(nivel.ancho / 2, 0, nivel.alto / 2);
     flujo = new CampoDeFlujo(nivel);
     objetos = new Objetos(nivel.objetos, assets.sprites, mundo);
-    enemigos = nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, mundo));
+    // en una sala, los enemigos y los objetos los lleva el servidor
+    const enSala = !!red?.dentro;
+    if (enSala) {
+      objetos.pedir = red.pedirObjeto;
+      red.crearEnemigos(nivel.spawns, mundo);
+    }
+    enemigos = enSala ? [] : nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, mundo));
     jugador.colocar(nivel.inicio);
-    Object.assign(ctx, { nivel, flujo, enemigos });
+    Object.assign(ctx, { nivel, enemigos: enSala ? red.blancos : enemigos, companeros: enSala ? red.companeros : [] });
   }
   cargarMapa(estacion);
 
@@ -212,19 +284,23 @@ async function iniciar() {
     anterior = t;
 
     if (estado === 'jugando') {
-      jugador.actualizar(dt, entrada, nivel, sfx);
+      if (jugador.vivo) {
+        jugador.actualizar(dt, entrada, nivel, sfx);
+        inventario.actualizar(dt, entrada, ctx);
+      } else jugador.caer(dt); // esperando a reaparecer
       flujo.actualizar(jugador.pos.x, jugador.pos.z);
-      inventario.actualizar(dt, entrada, ctx);
       for (const e of enemigos) e.actualizar(dt, ctx);
       separarEnemigos(enemigos, nivel);
-      proyectiles.actualizar(dt, ctx);
       objetos.actualizar(dt, ctx);
     } else if (inventario.arma.activo) {
       inventario.arma.alGuardar(ctx); // en pausa, apaga el rayo láser
     }
+    // en una sala el mundo no se detiene cuando tú haces pausa
+    if (estado === 'jugando' || (red && estado === 'pausa')) proyectiles.actualizar(dt, ctx);
     explosiones.actualizar(dt, camara);
+    sangre.actualizar(dt, ctx);
 
-    red?.actualizar(dt); // también en pausa: los demás siguen jugando
+    red?.actualizar(dt, estado !== 'menu'); // también en pausa: los demás siguen jugando
     // en el menú se ve la estación desde otra cámara
     // (está puesta para la estación; si ya se cargó otro mapa, vale la del jugador)
     const enMenu = estado === 'menu' && nivel.datos === estacion;
@@ -250,15 +326,18 @@ async function iniciar() {
       escudo: jugador.escudo,
       municion: inventario.lecturaMunicion,
       ranuras: { actual: inventario.pendiente ?? inventario.actual, tiene: inventario.tiene },
-      enemigos: vivos(),
+      contador: red?.modo === 'duelo' ? { etiqueta: 'BAJAS', valor: red.bajas } : { etiqueta: 'HOSTILES', valor: vivos() },
       arma: {
         cuadro: arma.cuadro,
         balanceo: balanceo.arma,
-        bajada: arma.retroceso + inventario.desplazamiento * 450,
+        bajada: arma.retroceso + (jugador.vivo ? inventario.desplazamiento : 1) * 450,
         balanceoMano: balanceo.mano,
-        bajadaMano: Math.max(arma.bajadaMano, inventario.desplazamiento) * innerHeight * 0.6,
+        bajadaMano: Math.max(arma.bajadaMano, inventario.desplazamiento, jugador.vivo ? 0 : 1) * innerHeight * 0.6,
       },
     });
+
+    const verPuntos = !!red?.dentro && estado === 'jugando' && (entrada.teclas.Tab || !jugador.vivo || sectorLimpio);
+    marcador.actualizar(verPuntos, verPuntos ? red.tabla : null);
 
     renderer.render(escena, vista);
     entrada.finDeFrame();

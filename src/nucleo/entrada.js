@@ -10,6 +10,8 @@ export class Entrada {
 
     addEventListener('keydown', (e) => {
       this.teclas[e.code] = true;
+      // jugando, Tab muestra los puntos; en el menú sigue pasando de un botón a otro
+      if (e.code === 'Tab' && document.body.classList.contains('jugando')) e.preventDefault();
       if (!e.repeat) this.pulsadas.add(e.code);
     });
     addEventListener('keyup', (e) => (this.teclas[e.code] = false));

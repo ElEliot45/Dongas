@@ -29,7 +29,8 @@ assets se generan por código (`npm run assets`). Estructura y controles: ver
 
 ## Reglas técnicas que conviene no romper
 
-- `src/mundo/nivel.js`, `src/armas/definiciones.js` y `src/config.js` los
+- `src/mundo/` (`nivel.js`, `navegacion.js`), `src/entidades/cerebro.js`,
+  `src/armas/definiciones.js` y `src/config.js` los
   importa también el servidor (`servidor/`): deben quedar **puros**, sin
   Three.js ni DOM.
 - Multijugador: cooperativo + deathmatch por internet. El servidor

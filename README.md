@@ -22,10 +22,14 @@ Dongas/
 ├─ servidor/                    Servidor Node + WebSocket del multijugador (npm run servidor)
 │  ├─ index.js                  Sirve dist/ y las partidas en el mismo puerto
 │  ├─ sala.js                   Una partida: jugadores y reglas que hace cumplir el servidor
+│  ├─ partida.js                Reglas comunes: vida, muertes, reaparición, objetos y puntos
+│  ├─ duelo.js, coop.js         Lo propio de cada modo (en coop, los enemigos piensan aquí)
+│  ├─ prueba-duelo.mjs, prueba-coop.mjs   Pruebas de esas reglas (npm run prueba:duelo / prueba:coop)
 │  └─ prueba.mjs                Prueba automática de la red (npm run prueba:red)
 ├─ tools/                       Scripts de Node (no forman parte del juego)
 │  ├─ generar-assets.mjs        Dibuja todas las texturas/sprites → public/assets
 │  ├─ enemigos.mjs              Los 4 enemigos (modelos 3D, como las armas)
+│  ├─ caras.mjs                 Retrato del HUD: 6 etapas de daño por color
 │  ├─ curas.mjs                 Salud (carne verde) y escudos (frasco y jarra)
 │  ├─ arsenal.mjs               Las 5 armas (modeladas en 3D con lib/escena3d.mjs, sostenidas por tentáculos), objetos, efectos
 │  └─ lib/                      raster.mjs (dibujo + PNG), sombreado.mjs (esfera, cilindro…)

@@ -18,10 +18,13 @@ export class Explosiones {
     this.materialLlamarada.depthTest = false;
   }
 
-  /** Solo el daño por área (sin animación ni sonido). */
-  daniar(centro, { radio, danio, autodanio = 0.5 }, ctx) {
+  /**
+   * Solo el daño por área (sin animación ni sonido).
+   * @param op.soloJugador  no hiere enemigos (sus cohetes en cooperativo: si no, cada cliente les restaría)
+   */
+  daniar(centro, { radio, danio, autodanio = 0.5, soloJugador = false }, ctx) {
     // 1) daño a enemigos (distancia 3D al centro de su cuerpo; no atraviesa paredes)
-    for (const e of ctx.enemigos) {
+    for (const e of soloJugador ? [] : ctx.enemigos) {
       if (!e.vivo) continue;
       const d = Math.hypot(e.pos.x - centro.x, e.centroY - centro.y, e.pos.z - centro.z);
       if (d >= radio || !ctx.nivel.lineaDeVision(centro.x, centro.z, e.pos.x, e.pos.z)) continue;
@@ -34,7 +37,6 @@ export class Explosiones {
     if (dj < radio && ctx.nivel.lineaDeVision(centro.x, centro.z, j.pos.x, j.pos.z)) {
       j.herir(Math.round(danio * (1 - dj / radio) * autodanio), ctx);
     }
-    return dj;
   }
 
   animar(tamano, material, ancla = null) {
@@ -51,11 +53,13 @@ export class Explosiones {
     mesh.visible = false; // hasta que actualizar() la coloque
   }
 
-  crear(centro, opciones, ctx) {
-    const dj = this.daniar(centro, opciones, ctx);
+  /** @param op.soloVer  sin daño (la de un cohete de otro jugador) */
+  crear(centro, opciones, ctx, { soloVer = false } = {}) {
+    if (!soloVer) this.daniar(centro, opciones, ctx);
     this.animar(opciones.radio, this.material).position.copy(centro);
 
     const j = ctx.jugador;
+    const dj = Math.hypot(j.pos.x - centro.x, j.pies + 0.45 - centro.y, j.pos.z - centro.z);
     ctx.hacerRuido(centro, 20);
     ctx.sfx.explosion(atenuar(Math.hypot(centro.x - j.pos.x, centro.z - j.pos.z), 30));
     ctx.luzArma.color.set(0xff8830);

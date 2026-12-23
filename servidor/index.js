@@ -18,7 +18,7 @@ const MIME = {
 };
 const MAX_SALAS = 100;
 const SALA_VACIA_MS = 60_000;
-const MAX_MENSAJES_S = 60;
+const MAX_MENSAJES_S = 120; // 20 de posición, hasta 20 de golpes, los disparos y margen para ráfagas
 
 // ---------- Archivos del juego ----------
 const http = createServer(async (req, res) => {
@@ -72,7 +72,7 @@ wss.on('connection', (ws) => {
     if (!m) return;
 
     if (jugador) {
-      if (m.t === 'estado') sala.mover(jugador, m);
+      sala.recibir(jugador, m);
       return;
     }
     if (m.t === 'crear') {
@@ -94,7 +94,7 @@ wss.on('connection', (ws) => {
 
 // ---------- Relojes ----------
 setInterval(() => {
-  for (const s of salas.values()) s.enviarFoto();
+  for (const s of salas.values()) s.avanzar();
 }, 1000 / HZ);
 
 setInterval(() => {

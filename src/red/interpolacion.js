@@ -18,7 +18,7 @@ export function vistaDesde(dx, dz, a) {
 }
 
 /**
- * @param historial [{ ms, x, y, z, a }] ordenado de viejo a nuevo
+ * @param historial [{ ms, x, y, z, a, p }] ordenado de viejo a nuevo
  * @param ms        instante que queremos dibujar (reloj del servidor)
  */
 export function muestrear(historial, ms) {
@@ -31,6 +31,6 @@ export function muestrear(historial, ms) {
   const t = (ms - A.ms) / (B.ms - A.ms);
   return {
     x: lerp(A.x, B.x, t), y: lerp(A.y, B.y, t), z: lerp(A.z, B.z, t),
-    a: lerpAngulo(A.a, B.a, t),
+    a: lerpAngulo(A.a, B.a, t), p: lerp(A.p ?? 0, B.p ?? 0, t),
   };
 }

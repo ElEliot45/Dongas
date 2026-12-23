@@ -136,6 +136,24 @@ export class Inventario {
     };
   }
 
+  /** Como al empezar: solo el blaster, cargado. */
+  reiniciar(ctx) {
+    this.arma.interrumpir(ctx);
+    this.tiene = new Set(['blaster']);
+    for (const tipo in this.municion) this.municion[tipo] = 0;
+    this.armas.blaster.energia = this.armas.blaster.def.energiaMax;
+    this.actual = 'blaster';
+    this.pendiente = null;
+    this.fase = 'subiendo';
+    this.t = 0;
+  }
+
+  /** ¿Serviría de algo recoger esto? */
+  leSirve(tipo, id) {
+    const municion = tipo === 'arma' ? ARMAS[id].municion : id;
+    return (tipo === 'arma' && !this.tiene.has(id)) || (!!municion && this.municion[municion] < MUNICION[municion].max);
+  }
+
   /** Para pruebas desde la consola: juego.ctx.inventario.darTodo() */
   darTodo() {
     for (const id of ORDEN) this.tiene.add(id);

@@ -11,7 +11,9 @@
     "prueba:mapas": "node tools/probar-mapas.mjs",
     "servidor": "node --watch servidor/index.js",
     "start": "node servidor/index.js",
-    "prueba:red": "node servidor/prueba.mjs"
+    "prueba:red": "node servidor/prueba.mjs",
+    "prueba:duelo": "node servidor/prueba-duelo.mjs",
+    "prueba:coop": "node servidor/prueba-coop.mjs"
   },
   "devDependencies": {
     "@vitejs/devtools": "^0.9.2",
