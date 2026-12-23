@@ -2,6 +2,7 @@
 // estado (salud, munición, ranuras de armas, hostiles), avisos, destello de
 // daño y pantallas (inicio, pausa, muerte, victoria).
 import { asset, CONFIG } from '../config.js';
+import { LLAVES } from '../entidades/llaves.js';
 
 const ICONOS = 8; // cuadros de objetos.png
 const CARAS = 6;  // cuadros del retrato (tools/caras.mjs): 0 sano ... 4 a punto de caer, 5 muerto
@@ -55,6 +56,7 @@ export class Hud {
               <div class="icono" style="background-image:url('${urlIconos}');background-position:${posicionCuadro(r.icono, ICONOS)}"></div>
             </div>`).join('')}
         </div>
+        <div class="llaves" hidden></div>
         <div class="dato"><span class="etiqueta" data-etiqueta-contador></span><span class="valor" data-contador>0</span></div>
       </div>
       <div class="pantalla" data-pantalla>
@@ -80,6 +82,7 @@ export class Hud {
       energia: $('[data-energia]'),
       municion: $('[data-municion]'),
       contador: $('[data-contador]'),
+      llaves: $('.llaves'),
       etiquetaContador: $('[data-etiqueta-contador]'),
       estado: $('.estado'),
       cara: $('.cara'),
@@ -103,9 +106,11 @@ export class Hud {
     escalar();
     addEventListener('resize', escalar);
 
-    // precarga las hojas: así la primera vez que sacas un arma no parpadea
-    this.precarga = ranuras.map((r) => Object.assign(new Image(), { src: asset(r.hoja) }));
-    for (const r of ranuras) if (r.manoLibre) this.precarga.push(Object.assign(new Image(), { src: asset(r.manoLibre) }));
+  }
+
+  /** Descarga ya las hojas de las armas: así la primera vez que sacas una no parpadea. */
+  precargar(urls) {
+    this.precarga = urls.map((src) => Object.assign(new Image(), { src }));
   }
 
   /**
@@ -146,9 +151,10 @@ export class Hud {
   /**
    * @param estado.municion  { tipo: 'barra' | 'numero' | 'nada', valor, etiqueta }
    * @param estado.ranuras   { actual, tiene: Set }
+   * @param estado.llaves    [{ id, tiene }]: las del nivel (campaña)
    * @param estado.ronda     { reloj, lider, urgente } (todos contra todos) o null
    */
-  actualizar(dt, { vida, escudo, municion, ranuras, contador, arma, ronda }) {
+  actualizar(dt, { vida, escudo, municion, ranuras, contador, arma, ronda, llaves }) {
     this.poner('vida', Math.ceil(vida), (v) => {
       this.el.vida.textContent = v;
       this.el.vida.classList.toggle('critico', v <= 25);
@@ -190,6 +196,16 @@ export class Hud {
       this.poner('lider', ronda.lider, (v) => (this.el.lider.textContent = v)); // lleva un nombre: nunca como HTML
       this.poner('rondaUrgente', ronda.urgente, (v) => this.el.ronda.classList.toggle('urgente', v));
     }
+    this.poner('llaves', llaves.map((l) => l.id + l.tiene).join(), () => {
+      this.el.llaves.hidden = !llaves.length;
+      this.el.llaves.replaceChildren(...llaves.map(({ id, tiene }) => {
+        const icono = document.createElement('i');
+        icono.title = LLAVES[id].nombre;
+        icono.classList.toggle('tiene', tiene);
+        icono.style.background = `url('${asset('sprites/llaves.png')}') ${posicionCuadro(LLAVES[id].icono, 3)} / 300% 100%`;
+        return icono;
+      }));
+    });
     this.poner('contador', contador.valor, (v) => (this.el.contador.textContent = v));
     this.poner('etiquetaContador', contador.etiqueta, (v) => (this.el.etiquetaContador.textContent = v));
 
@@ -213,8 +229,9 @@ export class Hud {
     this.tiempoAviso = 1.8;
   }
 
-  /** Marco rojo en las orillas y sacudida del retrato. */
-  recibirDanio() {
+  /** Marco en las orillas y sacudida del retrato: azul si el escudo lo paró todo, rojo si perdiste salud. */
+  recibirDanio(soloEscudo = false) {
+    this.el.danio.classList.toggle('escudo', soloEscudo);
     this.intensidadDanio = Math.min(1, this.intensidadDanio + 0.85);
     this.el.cara.getAnimations().forEach((a) => a.cancel());
     this.el.cara.animate(

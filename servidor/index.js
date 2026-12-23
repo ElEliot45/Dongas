@@ -24,6 +24,12 @@ const MAX_MENSAJES_S = 120; // 20 de posición, hasta 20 de golpes, los disparos
 const http = createServer(async (req, res) => {
   try {
     const ruta = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (ruta === '/estado') { // lo consulta tools/desplegar.ps1 para no cortar partidas
+      const jugadores = [...salas.values()].reduce((n, s) => n + s.jugadores.size, 0);
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ jugadores }));
+      return;
+    }
     const archivo = resolve(DIST, '.' + (ruta === '/' ? '/index.html' : ruta));
     if (!archivo.startsWith(DIST + sep)) throw new Error('fuera de dist');
     const datos = await readFile(archivo);
@@ -86,7 +92,7 @@ wss.on('connection', (ws) => {
       if (!sala) return rechazar('Esa sala no existe');
       if (sala.llena) return rechazar('La sala está llena');
     } else return;
-    jugador = sala.entrar(ws, String(m.nombre ?? '').trim().slice(0, 16) || 'Marine');
+    jugador = sala.entrar(ws, String(m.nombre ?? '').trim().slice(0, 16) || 'Marine', m.color);
   });
 
   ws.on('close', () => jugador && sala.salir(jugador));

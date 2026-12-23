@@ -148,6 +148,18 @@ export class Inventario {
     this.t = 0;
   }
 
+  /** Copia de lo que llevas, para el siguiente nivel de la campaña. */
+  get equipo() {
+    return { tiene: [...this.tiene], municion: { ...this.municion }, actual: this.actual };
+  }
+
+  /** Pone un `equipo` guardado (después de reiniciar). */
+  equipar({ tiene, municion, actual }) {
+    this.tiene = new Set(tiene);
+    Object.assign(this.municion, municion);
+    this.actual = actual;
+  }
+
   /** ¿Serviría de algo recoger esto? */
   leSirve(tipo, id) {
     const municion = tipo === 'arma' ? ARMAS[id].municion : id;

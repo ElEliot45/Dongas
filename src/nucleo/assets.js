@@ -19,8 +19,8 @@ export async function textura(ruta, { repetir = false, pixelado = true, mipmaps 
 export async function cargarAssets() {
   const mundo = { repetir: true };
   const sprite = { mipmaps: false };
-  const [pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, nebulosa, planeta, centinela, bruto, plasmaAzul, plasmaRojo,
-    objetos, explosion, cohete, chispa, rayoLaser, legionario, trasgo, curas] =
+  const [pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, puerta, puertaEmisivo, nebulosa, planeta, centinela, bruto, plasmaAzul, plasmaRojo,
+    objetos, explosion, cohete, chispa, rayoLaser, legionario, trasgo, curas, llaves] =
     await Promise.all([
       textura('texturas/pared.png', mundo),
       textura('texturas/pared_panel.png', mundo),
@@ -29,6 +29,8 @@ export async function cargarAssets() {
       textura('texturas/techo.png', mundo),
       textura('texturas/techo_emisivo.png', mundo),
       textura('texturas/ventana.png'),
+      textura('texturas/puerta.png'),
+      textura('texturas/puerta_emisivo.png'),
       textura('cielo/nebulosa.png', { pixelado: false }),
       textura('cielo/planeta.png', { pixelado: false }),
       textura('sprites/centinela.png', sprite),
@@ -43,12 +45,13 @@ export async function cargarAssets() {
       textura('sprites/legionario.png', sprite),
       textura('sprites/trasgo.png', sprite),
       textura('sprites/curas.png', sprite),
+      textura('sprites/llaves.png', sprite),
     ]);
 
   return {
-    texturas: { pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana },
+    texturas: { pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, puerta, puertaEmisivo },
     cielo: { nebulosa, planeta },
-    sprites: { centinela, bruto, legionario, trasgo, plasmaAzul, plasmaRojo, objetos, explosion, cohete, chispa, rayoLaser, curas },
+    sprites: { centinela, bruto, legionario, trasgo, plasmaAzul, plasmaRojo, objetos, explosion, cohete, chispa, rayoLaser, curas, llaves },
     // Las armas se dibujan en el HUD (HTML): basta con la URL de cada hoja (ver armas/definiciones.js).
     // La de los iconos del inventario también se usa en el HUD.
     iconos: asset('sprites/objetos.png'),

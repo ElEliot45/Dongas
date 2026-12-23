@@ -31,8 +31,11 @@ import { Menu } from './ui/menu.js';
 import { crearCamaraMenu } from './ui/camaraMenu.js';
 import { iniciarMultijugador } from './red/multijugador.js';
 import { COLORES } from './red/colores.js';
+import { indiceColor, leerPerfil } from './red/perfil.js';
 import { BAJAS_PARA_GANAR, NUEVA_RONDA_S, REAPARICION_S } from './red/protocolo.js';
-import { MAPAS } from './mundo/mapas/index.js';
+import { Mecanismos } from './mundo/mecanismos.js';
+import { CAMPANA, MAPAS } from './mundo/mapas/index.js';
+import { guardarNivel, leerCampana } from './campana.js';
 import estacion from './mundo/mapas/estacion.js';
 
 async function iniciar() {
@@ -50,7 +53,8 @@ async function iniciar() {
 
   // Lo que depende del mapa; lo rellena cargarMapa(). La estación es el fondo del menú.
   let nivel = new Nivel(estacion);
-  let mundo, flujo, objetos, enemigos;
+  let mundo, flujo, objetos, enemigos, mecanismos;
+  let campana = null; // { n, guardado (equipo con que empezaste el nivel), tiempo } mientras la juegas
   const cielo = crearAmbiente(escena, assets);
 
   const hud = new Hud(ORDEN.map((id) => ({ id, ...ARMAS[id] })), assets.iconos);
@@ -81,14 +85,17 @@ async function iniciar() {
         const mapa = MAPAS.find((m) => m.id === id);
         cargarMapa(mapa); // aunque sea la estación: los enemigos ya no son los de un jugador
         menu.lugar(mapa.nombre);
-        ponerCara(red.color);
+        ponerColor(red.color);
+        if (red.color !== red.colorPedido) {
+          menu.aviso(`El color ${COLORES[red.colorPedido].nombre} ya está ocupado: te tocó ${COLORES[red.color].nombre}.`);
+        }
         for (const [id, def] of Object.entries(armasDe(red.modo))) armas[id].def = def; // daños de este modo
         jugador.arbitro = red.herirme;
         jugador.colocar({ ...pos, angulo: pos.a });
         for (const i of recogidos) objetos.mostrar(i, false);
       },
-      danio() {
-        hud.recibirDanio();
+      danio(soloEscudo) {
+        hud.recibirDanio(soloEscudo);
         if (performance.now() - ultimoQuejido < 150) return; // el láser hiere muchas veces por segundo
         ultimoQuejido = performance.now();
         sfx.dolorJugador();
@@ -137,8 +144,16 @@ async function iniciar() {
   let ultimoQuejido = 0;
   let finDeRonda = null; // [título, texto] entre una ronda y la siguiente
   const mostrarFin = () => hud.mostrarBreve(...finDeRonda, `Nueva ronda en ${NUEVA_RONDA_S} segundos`);
-  const ponerCara = (color) => hud.cambiarCara(asset(`sprites/caras/${COLORES[color].id}.png`));
-  ponerCara(0); // verde, como las manos
+  let carpetaArmas = '';
+  /** El color de tu personaje: el retrato y los tentáculos que sostienen las armas. */
+  function ponerColor(color) {
+    const { id } = COLORES[color];
+    hud.cambiarCara(asset(`sprites/caras/${id}.png`));
+    carpetaArmas = asset(`armas/${id}/`);
+    hud.precargar(ORDEN.flatMap((a) => [ARMAS[a].hoja, ARMAS[a].manoLibre ?? []].flat()).map((hoja) => carpetaArmas + hoja));
+    armaEnPantalla = null; // que el HUD vuelva a pedir la hoja
+  }
+  ponerColor(indiceColor(leerPerfil()?.color)); // en una sala, el que confirme el servidor
 
   /** Reloj y líder de todos contra todos, para el HUD. */
   function lecturaRonda() {
@@ -161,7 +176,7 @@ async function iniciar() {
   // Todo lo que los sistemas necesitan unos de otros
   const ctx = {
     jugador, camara, proyectiles, explosiones, sangre, sfx, hud, inventario,
-    nivel: null, enemigos: [], companeros: [], // los pone cargarMapa()
+    nivel: null, enemigos: [], companeros: [], mecanismos: null, llaves: new Set(), // los pone cargarMapa()
     luzArma: inventario.luz,
     /** Lo llama cada arma al disparar: (id, { origen, direccion, ... }). Para el multijugador. */
     alDisparar: null,
@@ -178,8 +193,9 @@ async function iniciar() {
     },
     lanzar: (e, opciones) => proyectiles.disparar(opciones),
     alMorirEnemigo() {
-      if (vivos() === 0) terminar('victoria');
+      if (vivos() === 0 && !campana) terminar('victoria'); // en la campaña se gana llegando a la salida
     },
+    alSalir() { terminar('victoria'); },
     alMorirJugador() {
       terminar('muerto');
     },
@@ -210,14 +226,51 @@ async function iniciar() {
       red.crearEnemigos(nivel.spawns, mundo);
     }
     enemigos = enSala ? [] : nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, mundo));
+    mecanismos = new Mecanismos(nivel, assets, mundo);
     jugador.colocar(nivel.inicio);
-    Object.assign(ctx, { nivel, enemigos: enSala ? red.blancos : enemigos, companeros: enSala ? red.companeros : [] });
+    Object.assign(ctx, { nivel, mecanismos, llaves: new Set(), enemigos: enSala ? red.blancos : enemigos, companeros: enSala ? red.companeros : [] });
   }
   cargarMapa(estacion);
+
+  /** Empieza (o repite) el nivel `n` de la campaña con el equipo guardado; sin él, el inicial. */
+  function empezarNivel(n, guardado) {
+    campana = { n, guardado, tiempo: 0 };
+    proyectiles.vaciar();
+    inventario.reiniciar(ctx);
+    if (guardado) inventario.equipar(guardado);
+    jugador.vida = guardado?.vida ?? CONFIG.jugador.vida;
+    jugador.escudo = guardado?.escudo ?? 0;
+    cargarMapa(CAMPANA[n]);
+    menu.lugar(`Campaña · Nivel ${n + 1}: ${CAMPANA[n].nombre}`);
+  }
+
+  let alSeguir = null; // qué hace el click en la pantalla final de un nivel de la campaña
+  function terminarNivel(final) {
+    const { n, guardado, tiempo } = campana;
+    if (final === 'muerto') {
+      hud.mostrarPantalla('HAS MUERTO', `${nivel.datos.nombre}: repites el nivel con el equipo que traías.`, 'Click para intentarlo otra vez');
+      alSeguir = () => empezarNivel(n, guardado);
+      return;
+    }
+    sfx.nivelCompletado();
+    const s = Math.floor(tiempo), total = nivel.spawns.length;
+    const resumen = `Hostiles eliminados: ${total - vivos()} de ${total}<br>Tiempo: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (n + 1 === CAMPANA.length) {
+      hud.mostrarPantalla('CAMPAÑA COMPLETADA', resumen, 'Click para volver al menú');
+      alSeguir = null;
+      return;
+    }
+    // al menos media salud: si no, llegar muy herido dejaría atascado el siguiente
+    const equipo = { ...inventario.equipo, vida: Math.max(50, jugador.vida), escudo: jugador.escudo };
+    guardarNivel(n + 1, equipo);
+    hud.mostrarPantalla('NIVEL COMPLETADO', resumen, `Click para seguir: ${CAMPANA[n + 1].nombre}`);
+    alSeguir = () => empezarNivel(n + 1, equipo);
+  }
 
   function terminar(final) {
     estado = final;
     jugador.controles.unlock();
+    if (campana) return terminarNivel(final);
     if (final === 'victoria') {
       hud.mostrarPantalla('SECTOR DESPEJADO', `${nivel.datos.nombre}: no queda ni un hostil.`, 'Click para volver al menú');
     } else {
@@ -237,6 +290,13 @@ async function iniciar() {
       iniciarAudio();
       jugador.controles.lock(); // el juego empieza al recibir 'lock'
     },
+    campana: red ? null : CAMPANA,
+    desbloqueados: () => leerCampana().length,
+    jugarNivel(n) {
+      empezarNivel(n, leerCampana()[n]);
+      iniciarAudio();
+      jugador.controles.lock();
+    },
     salir: volverAlMenu,
     async copiar() {
       try {
@@ -250,11 +310,18 @@ async function iniciar() {
   });
   const vistaMenu = crearCamaraMenu({ posicion: { x: 5, y: 1.1, z: 3.3 }, mira: { x: -0.5, y: 1.35, z: 6.2 } });
   menu.mostrar('principal');
-  hud.alClickPantalla(volverAlMenu); // pantallas de muerte y victoria
+  const invitacion = !red && new URLSearchParams(location.search).get('sala');
+  if (invitacion) menu.invitar(invitacion);
+  hud.alClickPantalla(() => { // pantallas de muerte y victoria
+    if (!campana || !alSeguir) return volverAlMenu();
+    alSeguir(); // si el navegador aún no deja capturar el ratón, la pantalla sigue ahí y se repite
+    jugador.controles.lock();
+  });
   function empezar() {
     estado = 'jugando';
     menu.ocultar();
     hud.juegoActivo = true;
+    if (campana) hud.ocultarPantalla();
   }
   jugador.controles.addEventListener('lock', empezar);
   // Chrome exige esperar ~1 s tras Esc antes de volver a capturar el ratón
@@ -292,7 +359,7 @@ async function iniciar() {
   // Solo en `npm run dev`: acceso desde la consola para depurar (window.juego)
   if (import.meta.env.DEV) {
     window.juego = {
-      ctx, entrada, armas, inventario, THREE, red, cargarMapa, MAPAS,
+      ctx, entrada, armas, inventario, THREE, red, cargarMapa, MAPAS, CAMPANA, empezarNivel,
       get estado() { return estado; },
       /** Juega sin bloquear el ratón (útil para pruebas automáticas). */
       jugarSinRaton: empezar,
@@ -314,6 +381,8 @@ async function iniciar() {
       for (const e of enemigos) e.actualizar(dt, ctx);
       separarEnemigos(enemigos, nivel);
       objetos.actualizar(dt, ctx);
+      if (campana) campana.tiempo += dt;
+      mecanismos.actualizar(dt, ctx); // al final: puede acabar el nivel
     } else if (inventario.arma.activo) {
       inventario.arma.alGuardar(ctx); // en pausa, apaga el rayo láser
     }
@@ -334,7 +403,7 @@ async function iniciar() {
     if (armaEnPantalla !== inventario.actual) {
       armaEnPantalla = inventario.actual;
       const { hoja, cuadros, tamano, manoLibre } = ARMAS[armaEnPantalla];
-      hud.cambiarArma(asset(hoja), cuadros, tamano, manoLibre && asset(manoLibre));
+      hud.cambiarArma(carpetaArmas + hoja, cuadros, tamano, manoLibre && carpetaArmas + manoLibre);
     }
     const arma = inventario.arma;
     if (bocaPendiente) medirBoca();
@@ -345,6 +414,7 @@ async function iniciar() {
     }
     hud.actualizar(dt, {
       ronda: lecturaRonda(),
+      llaves: nivel.datos.llaves?.map(({ id }) => ({ id, tiene: ctx.llaves.has(id) })) ?? [],
       vida: jugador.vida,
       escudo: jugador.escudo,
       municion: inventario.lecturaMunicion,

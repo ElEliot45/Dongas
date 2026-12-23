@@ -51,7 +51,12 @@ suyas (`duelo.js`, `coop.js`). La tabla de puntos se ve con Tab, al morir y al g
 
 Los demás jugadores son
 calamares astronautas de 10 colores (`tools/jugadores.mjs`, `src/red/colores.js`), con 8 vistas
-según el ángulo (`vistaDesde`). 
+según el ángulo (`vistaDesde`).
+
+**Elegir color**: se escoge junto al nombre, en el menú de multijugador. Viaja en `crear`/`unir`
+(`color`, índice de `COLORES`); si está ocupado, el servidor da el primero libre y el menú lo avisa.
+Nombre y color se recuerdan en el navegador (`src/red/perfil.js`). Quien abre un enlace por primera
+vez pasa antes por esa pantalla; si ya los eligió, entra directamente.
 
 **Cómo viaja un disparo**
 1. El arma dispara igual que siempre: `ctx.enemigos` contiene a los demás jugadores (`Remoto`) o, en

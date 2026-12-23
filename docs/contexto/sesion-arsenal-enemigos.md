@@ -50,8 +50,9 @@ arriba con las diferencias entre la guía y lo implementado.
 - Balanceo al caminar de todas las armas: `src/ui/balanceo.js` (vaivén, giro, estirón y
   un resorte). `BOCA` lo sigue, así que los rayos salen siempre de la boca.
 - **La boca no se ve de frente**: apunta lejos de ti, y el fogonazo va detrás.
-- Las "manos" son **un solo tentáculo verde por mano** (curvas de Bézier con
-  ventosas). El lanzacohetes es futurista, de 4 tubos (2x2).
+- Las "manos" son **un solo tentáculo por mano** (curvas de Bézier con ventosas), del
+  color de tu personaje: hay un juego de hojas por color en `public/assets/armas/<color>/`
+  y `ponerColor()` en `main.js` elige la carpeta (verde si nunca has escogido color). El lanzacohetes es futurista, de 4 tubos (2x2).
 - Todas las armas apuntan a la misma punta del cuadro (`PUNTA_ARMA` en
   `src/ui/hud.js`). El juego mide esa punta en pantalla y pone `BOCA`, de donde
   salen los rayos, detrás de ella con `colocarBoca()` en `src/armas/arma.js`

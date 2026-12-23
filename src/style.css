@@ -128,13 +128,18 @@ canvas {
   mix-blend-mode: screen;
 }
 
-/* ---------- Daño: un marco rojo fino, que no tape la vista ---------- */
+/* ---------- Daño: un marco fino, que no tape la vista (rojo; azul si lo paró el escudo) ---------- */
 #hud .danio {
   position: absolute;
   inset: 0;
   border: 8px solid rgba(255, 50, 40, 0.85);
   box-shadow: inset 0 0 80px 10px rgba(255, 30, 20, 0.7);
   opacity: 0;
+}
+
+#hud .danio.escudo {
+  border-color: rgba(70, 165, 255, 0.9);
+  box-shadow: inset 0 0 80px 10px rgba(40, 125, 255, 0.75);
 }
 
 /* ---------- Salud, escudo y retrato (arriba a la derecha) ---------- */
@@ -277,6 +282,23 @@ canvas {
   font-size: 10px;
   color: #8796b0;
   z-index: 1;
+}
+
+/* Llaves del nivel (campaña): en sombra hasta que las encuentras */
+#hud .llaves {
+  display: flex;
+  gap: 4px;
+}
+
+#hud .llaves i {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+  filter: brightness(0.45) saturate(0.35);
+}
+
+#hud .llaves i.tiene {
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.5));
 }
 
 #hud .medidor {

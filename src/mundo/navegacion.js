@@ -17,15 +17,25 @@ export class CampoDeFlujo {
     this.volando = new Int32Array(ancho * alto).fill(-1);
     this.andando = new Int32Array(ancho * alto).fill(-1);
     this.objetivo = -1;
-    // pasos[casilla]: un bit por lado al que se puede pasar andando (el nivel no cambia)
+    // pasos[casilla]: un bit por lado al que se puede pasar andando (solo cambia al abrir puertas)
     this.pasos = otro?.pasos ?? new Uint8Array(ancho * alto);
     if (otro) return;
-    for (let z = 0; z < alto; z++) for (let x = 0; x < ancho; x++) {
-      if (!this.libre(x, z)) continue;
-      LADOS.forEach(([dx, dz], i) => {
-        if (this.libre(x + dx, z + dz) && this.cabe(x, z, x + dx, z + dz)) this.pasos[z * ancho + x] |= 1 << i;
-      });
-    }
+    for (let z = 0; z < alto; z++) for (let x = 0; x < ancho; x++) this.medirPasos(x, z);
+  }
+
+  medirPasos(x, z) {
+    if (!this.libre(x, z)) return;
+    let bits = 0;
+    LADOS.forEach(([dx, dz], i) => {
+      if (this.libre(x + dx, z + dz) && this.cabe(x, z, x + dx, z + dz)) bits |= 1 << i;
+    });
+    this.pasos[z * this.nivel.ancho + x] = bits;
+  }
+
+  /** Se abrió una puerta: vuelve a medir sus casillas [x, z] y las de alrededor. */
+  refrescar(celdas) {
+    for (const [x, z] of celdas) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.medirPasos(x + dx, z + dz);
+    this.objetivo = -1; // que el próximo actualizar() busque otra vez los caminos
   }
 
   libre(x, z) {

@@ -11,6 +11,7 @@ import { normalizar } from './lib/sombreado.mjs';
 import { generarArsenal } from './arsenal.mjs';
 import { generarEnemigos } from './enemigos.mjs';
 import { generarCuras } from './curas.mjs';
+import { generarLlaves } from './llaves.mjs';
 import { generarJugadores } from './jugadores.mjs';
 import { generarCaras } from './caras.mjs';
 
@@ -123,6 +124,33 @@ function texturaPanel() {
   for (const [x, c] of [[17, [80, 255, 120]], [22, [255, 70, 60]], [27, [255, 190, 60]]]) brilla(x, 47, 3, 2, c);
   // rejilla
   for (let i = 0; i < 3; i++) r.rect(36, 46 + i * 2, 14, 1, [18, 20, 26]);
+  return { color: r, emisivo: em };
+}
+
+/** Hoja de puerta + su mapa emisivo en blanco: el juego lo tiñe con el color de la llave. */
+function texturaPuerta() {
+  const r = new Raster(64, 64);
+  const em = new Raster(64, 64, [0, 0, 0, 255]);
+  r.sombrear(0, 0, 64, 64, (x, y) => escalar([84, 90, 106], 0.8 + fbm(x / 8, y / 8, { escala: 8, semilla: 23 }) * 0.35));
+  r.bisel(0, 0, 64, 64, [150, 158, 176], [24, 27, 34]);
+  for (const [y, h] of [[4, 17], [43, 17]]) { // paneles hundidos arriba y abajo
+    r.rect(6, y, 52, h, [58, 63, 76]);
+    r.bisel(6, y, 52, h, [130, 138, 156], [22, 24, 30], true);
+    for (let i = 0; i < 4; i++) r.rect(12, y + 4 + i * 3, 40, 1, [34, 37, 46]);
+  }
+  for (const y of [23, 40]) r.rect(2, y, 60, 1, JUNTA);
+  for (const x of [3, 59]) for (const y of [25, 37]) remache(r, x, y);
+  const brilla = (dibujar) => {
+    dibujar(r, [0, 0, 0]); // negro: que solo se vea la luz teñida
+    dibujar(em, [255, 255, 255]);
+  };
+  r.rect(8, 27, 48, 10, [16, 18, 24]);
+  // dos franjas y, en medio, una cerradura
+  for (const x of [10, 40]) brilla((q, c) => q.rect(x, 30, 14, 4, c));
+  brilla((q, c) => {
+    q.disco(32, 30.5, 2.6, c);
+    q.poligono([[31, 31], [33, 31], [34.4, 36], [29.6, 36]], c);
+  });
   return { color: r, emisivo: em };
 }
 
@@ -282,6 +310,9 @@ const techo = texturaTecho();
 guardar('texturas/techo.png', techo.color);
 guardar('texturas/techo_emisivo.png', techo.emisivo);
 guardar('texturas/ventana.png', texturaVentana());
+const puerta = texturaPuerta();
+guardar('texturas/puerta.png', puerta.color);
+guardar('texturas/puerta_emisivo.png', puerta.emisivo);
 
 guardar('cielo/nebulosa.png', texturaNebulosa());
 guardar('cielo/planeta.png', texturaPlaneta());
@@ -291,6 +322,7 @@ generarEnemigos(guardar);
 generarJugadores(guardar); // calamares astronautas, uno por color: tools/jugadores.mjs
 generarCaras(guardar); // retrato del HUD, de sano a muerto: tools/caras.mjs
 generarCuras(guardar); // salud y escudo: tools/curas.mjs
+generarLlaves(guardar); // llaves de la campaña: tools/llaves.mjs
 guardar('sprites/plasma_azul.png', plasma([255, 255, 255], [60, 190, 255]));
 guardar('sprites/plasma_rojo.png', plasma([255, 250, 200], [255, 60, 40]));
 

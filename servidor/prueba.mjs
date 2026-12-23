@@ -18,10 +18,14 @@ a.env({t:'estado',x:null,y:0,z:5,a:0}); a.ws.send('basura');
 b.env({t:'estado',x:0,y:0,z:5,a:0}); await esp(100); assert(b.ult('corregir'),'pared aceptada');
 const c=await cli({t:'unir',sala:'ZZZZZ'}); assert.equal(c.ult('error').texto,'Esa sala no existe');
 const resto=await Promise.all(Array.from({length:MAX_JUGADORES-2},()=>cli({t:'unir',sala})));assert.equal(new Set(resto.at(-1).ult('bienvenida').jugadores.map(j=>j.color)).size,MAX_JUGADORES,'colores repetidos');const f=await cli({t:'unir',sala});assert.equal(f.ult('error').texto,'La sala está llena');
-b.ws.close(); await esp(150); assert.equal(a.ult('sale').id,2);
+assert((await (await fetch(U.replace('ws','http').replace('/red','/estado'))).json()).jugadores>=MAX_JUGADORES); b.ws.close(); await esp(150); assert.equal(a.ult('sale').id,2);
 const h=U.replace('ws','http').replace('/red',''); assert([400,404].includes((await fetch(h+'/..%2fpackage.json')).status)); // 400: lo para Cloudflare
 assert.equal(a.ult('bienvenida').mapa,'estacion');
 const s=await cli({t:'crear',modo:'duelo',mapa:'salon'}),s2=await cli({t:'unir',sala:s.ult('bienvenida').sala});
 assert.equal(s2.ult('bienvenida').mapa,'salon');
 assert.equal((await cli({t:'crear',modo:'coop',mapa:'nada'})).ult('error').texto,'Mapa desconocido');
+// color pedido: se respeta si está libre; ocupado o inválido, el primero que quede
+const k=await cli({t:'crear',modo:'duelo',color:6}),ks=k.ult('bienvenida').sala,suyo=w=>{const m=w.ult('bienvenida');return m.jugadores.find(j=>j.id===m.id).color};
+assert.equal(suyo(k),6); const pedidos=[]; for(const color of [6,9,99,-1,'2',1.5]) pedidos.push(suyo(await cli({t:'unir',sala:ks,color})));
+assert.deepEqual(pedidos,[0,9,1,2,3,4]);
 console.log('TODO OK',sala); process.exit(0);

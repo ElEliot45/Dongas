@@ -29,6 +29,7 @@ Dongas/
 ├─ tools/                       Scripts de Node (no forman parte del juego)
 │  ├─ generar-assets.mjs        Dibuja todas las texturas/sprites → public/assets
 │  ├─ enemigos.mjs              Los 4 enemigos (modelos 3D, como las armas)
+│  ├─ llaves.mjs                Llaves de la campaña
 │  ├─ caras.mjs                 Retrato del HUD: 6 etapas de daño por color
 │  ├─ curas.mjs                 Salud (carne verde) y escudos (frasco y jarra)
 │  ├─ arsenal.mjs               Las 5 armas (modeladas en 3D con lib/escena3d.mjs, sostenidas por tentáculos), objetos, efectos
@@ -36,7 +37,7 @@ Dongas/
 ├─ public/assets/               Assets servidos tal cual (reemplázalos por arte propio)
 │  ├─ texturas/                 pared, pared_panel(+emisivo), piso, techo(+emisivo), ventana
 │  ├─ sprites/                  centinela, bruto, legionario, trasgo (5 cuadros de 128x128), plasma, objetos, explosión…
-│  ├─ armas/                    blaster, escopeta, laser, lanzacohetes, espada (cuadros de 240x144, la espada 400x256; entran por la esquina derecha)
+│  ├─ armas/                    blaster, escopeta, laser, lanzacohetes, espada (una carpeta por color de jugador, `src/red/colores.js`; cuadros de 240x144, la espada 400x256; entran por la esquina derecha)
 │  └─ cielo/                    nebulosa (panorama), planeta
 └─ src/
    ├─ main.js                   Arranque, estados del juego y bucle principal
@@ -47,7 +48,8 @@ Dongas/
    │  ├─ entrada.js             Teclado y ratón
    │  └─ audio.js               Efectos de sonido sintetizados (WebAudio)
    ├─ mundo/                    El nivel
-   │  ├─ mapas/                 Los 6 mapas (celdas, escaleras, plataformas, luces) e index.js
+   │  ├─ mapas/                 Los 6 mapas sueltos y los 2 de la campaña (celdas, escaleras, plataformas, luces) e index.js
+   │  ├─ mecanismos.js          Puertas, trampas y salida de la campaña
    │  ├─ nivel.js               Lógica: colisiones, alturas, línea de visión
    │  ├─ construir.js           Geometría visible: paredes, ventanas, piso, techo…
    │  ├─ ambiente.js            Espacio exterior, niebla y luz base
@@ -84,6 +86,7 @@ Dongas/
 
 - **Editar el mapa**: `src/mundo/mapas/` (la leyenda está en `estacion.js`).
   Un mapa nuevo es otro archivo ahí, añadido a `mapas/index.js`: sale solo en el menú.
+  Los niveles con llaves van en `CAMPANA`, en el mismo archivo (ver `docs/contexto/sesion-campana.md`).
   Compruébalo con `npm run prueba:mapas`.
 - **Balancear armas**: números en `src/armas/definiciones.js`. Objetos en el mapa: letras
   `E L R X` (armas) y `c p k` (munición).
@@ -109,3 +112,17 @@ Para abrirlo a internet con un túnel de Cloudflare, copia `.env.example` como `
 y pon ahí el token (no se sube a git). En el panel del túnel, el servicio es
 `http://dongas:8787`. No enciendas el mismo túnel en dos equipos a la vez: las salas
 viven en la memoria de cada servidor.
+
+### Actualizarse solo (Windows)
+
+En el servidor, en PowerShell como administrador, dentro de la carpeta del repo y con el
+usuario que usa Docker (la tarea corre mientras ese usuario tenga la sesión iniciada):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\desplegar.ps1 -Instalar      # revisa main cada 5 minutos
+powershell -ExecutionPolicy Bypass -File tools\desplegar.ps1 -Ahora         # despliega ya, aunque haya gente jugando
+powershell -ExecutionPolicy Bypass -File tools\desplegar.ps1 -Desinstalar
+```
+
+Si hay cambios, espera a que no quede nadie en una sala (`/estado`) y reconstruye. Si algo
+falla, lo reintenta en la siguiente revisión; el registro queda en `desplegar.log`.

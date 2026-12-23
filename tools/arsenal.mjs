@@ -13,15 +13,18 @@
 //   lanzacohetes.png  2 cuadros: reposo, disparo
 //   espada.png        8 cuadros de 400x256: reposo, golpe (4), sacarla (3)
 //   mano_libre.png    1 cuadro de 150x150: el otro tentáculo, para la espada
+// Hay un juego completo por color de jugador, en armas/<color>/: solo cambian los tentáculos.
 import { Raster, rng, fbm, mezclar, escalar, clamp } from './lib/raster.mjs';
 import { barra, fogonazo } from './lib/sombreado.mjs';
 import { Escena3D, circulo, chaflan } from './lib/escena3d.mjs';
 import { tentaculo as dibujarTentaculo } from './lib/tentaculo.mjs';
+import { COLORES } from '../src/red/colores.js';
 
 const CONTORNO = [8, 10, 14];
-// piel del extraterrestre (los tentáculos que sostienen las armas)
-const PIEL = [104, 176, 64];
-const VENTOSA = [206, 236, 160];
+// Piel de los tentáculos que sostienen las armas; generarArsenal() la cambia con cada color de jugador.
+let mano = null; // { piel, ventosa }
+/** Las ventosas son la piel aclarada; con la piel oscura (negro neón) se encienden, para que el tentáculo no se pierda. */
+const manoDe = ({ piel, luz = piel }) => ({ piel, ventosa: Math.max(...piel) < 80 ? luz : mezclar(piel, [255, 255, 255], 0.5) });
 const W = 240, H = 144; // tamaño de un cuadro
 const S = 1.5;          // escala de los fogonazos
 
@@ -61,7 +64,7 @@ function conFondo(escena, pintarFondo) {
 // ---------------------------------------------------------------------------
 /** Tentáculo con la piel del jugador. */
 const tentaculo = (e, tramos, r0, r1, ventosas) =>
-  dibujarTentaculo(e, tramos, r0, r1, { piel: PIEL, ventosa: VENTOSA, ventosas });
+  dibujarTentaculo(e, tramos, r0, r1, { ...mano, ventosas });
 
 /** Tentáculo que sube desde abajo y da una vuelta a lo que haya en (a, h), de medio ancho l. */
 function manoDelantera(e, a, h, l) {
@@ -535,12 +538,16 @@ function rayoLaser() {
 }
 
 export function generarArsenal(guardar, { plasma }) {
-  guardar('armas/blaster.png', hojaArma(2, blaster));
-  guardar('armas/escopeta.png', hojaArma(3, escopeta));
-  guardar('armas/laser.png', hojaArma(2, laser));
-  guardar('armas/lanzacohetes.png', hojaArma(2, lanzacohetes));
-  guardar('armas/espada.png', hojaArma(POSES_ESPADA.length, espada, WE, HE));
-  guardar('armas/mano_libre.png', manoLibre());
+  for (const color of COLORES) {
+    mano = manoDe(color);
+    const carpeta = `armas/${color.id}`;
+    guardar(`${carpeta}/blaster.png`, hojaArma(2, blaster));
+    guardar(`${carpeta}/escopeta.png`, hojaArma(3, escopeta));
+    guardar(`${carpeta}/laser.png`, hojaArma(2, laser));
+    guardar(`${carpeta}/lanzacohetes.png`, hojaArma(2, lanzacohetes));
+    guardar(`${carpeta}/espada.png`, hojaArma(POSES_ESPADA.length, espada, WE, HE));
+    guardar(`${carpeta}/mano_libre.png`, manoLibre());
+  }
   guardar('sprites/objetos.png', objetos());
   guardar('sprites/explosion.png', explosion());
   guardar('sprites/cohete.png', plasma([255, 255, 220], [255, 120, 30]));

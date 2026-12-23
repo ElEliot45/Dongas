@@ -1,7 +1,9 @@
 // Menú principal y de pausa. Solo muestra opciones y avisa qué se eligió:
 // no sabe nada del jugador, los enemigos ni la red.
 import './menu.css';
-import { CONFIG } from '../config.js';
+import { asset, CONFIG } from '../config.js';
+import { COLORES } from '../red/colores.js';
+import { guardarPerfil, indiceColor, leerPerfil } from '../red/perfil.js';
 import { dibujarTitulo } from './titulo.js';
 import { miniatura } from './miniatura.js';
 
@@ -20,6 +22,7 @@ const CONTROLES = [
 
 const PANELES = {
   principal: `
+    <button data-panel="campana">Campaña</button>
     <button data-accion="jugar">Jugar</button>
     <button data-panel="multijugador" ${CONFIG.multijugador ? '' : 'disabled'}>
       Multijugador ${CONFIG.multijugador ? '' : '<small>Próximamente</small>'}
@@ -31,6 +34,11 @@ const PANELES = {
     <button data-accion="jugar">Continuar</button>
     <button data-panel="controles">Controles</button>
     <button data-accion="salir">Salir al menú</button>`,
+
+  campana: `
+    <h2>Campaña: busca las llaves y llega a la salida</h2>
+    <div class="mapas niveles"></div>
+    <button data-volver>Volver</button>`,
 
   mapas: `
     <h2>Elige un mapa</h2>
@@ -48,6 +56,12 @@ const PANELES = {
   multijugador: `
     <h2>Multijugador</h2>
     <label>Tu nombre <input name="nombre" maxlength="16" autocomplete="off" placeholder="Marine"></label>
+    <fieldset class="colores">
+      <legend>Tu color: <b></b></legend>
+      ${COLORES.map(({ id, nombre }) => `
+        <input type="radio" name="color" value="${id}" aria-label="${nombre}" title="${nombre}"
+          style="background-image:url('${asset(`sprites/caras/${id}.png`)}')">`).join('')}
+    </fieldset>
     <button data-crear="coop">Crear cooperativo</button>
     <button data-crear="duelo">Crear todos contra todos</button>
     <form>
@@ -61,13 +75,17 @@ export class Menu {
   /**
    * @param op.lugar         texto bajo el título
    * @param op.mapas         los que se pueden elegir; null si ya estás en una sala ("Jugar" empieza directamente)
+   * @param op.campana       sus niveles; null si ya estás en una sala
+   * @param op.desbloqueados  () → cuántos niveles se pueden jugar
+   * @param op.jugarNivel    (n) empezar el nivel n de la campaña
    * @param op.jugar         (mapa?) empezar en ese mapa, o continuar la partida
    * @param op.salir         abandonar la partida
    * @param op.copiar        copiar el enlace de la sala
-   * @param op.multijugador  ({ sala, modo?, mapa?, nombre }) → entrar a una sala
+   * @param op.multijugador  ({ sala, modo?, mapa?, nombre, color }) → entrar a una sala
    */
-  constructor({ lugar, mapas, jugar, salir, copiar, multijugador }) {
+  constructor({ lugar, mapas, campana, desbloqueados, jugarNivel, jugar, salir, copiar, multijugador }) {
     this.acciones = { jugar, salir, copiar };
+    Object.assign(this, { desbloqueados, jugarNivel });
     this.modo = null; // modo de la sala que se está creando, mientras eliges su mapa
     this.mapas = mapas;
     this.multijugador = multijugador;
@@ -83,13 +101,21 @@ export class Menu {
     this.el.querySelector('h1').append(dibujarTitulo('DONGAS'));
     this.lugar(lugar);
     if (mapas) {
-      this.el.querySelector('[data-id=principal] [data-accion=jugar]').outerHTML = '<button data-panel="mapas">Jugar</button>';
-      this.el.querySelector('.mapas').append(...mapas.map((m, i) => this.tarjeta(m, i)));
+      this.el.querySelector('[data-id=principal] [data-accion=jugar]').outerHTML = '<button data-panel="mapas">Mapas sueltos</button>';
+      this.el.querySelector('.niveles').append(...campana.map((m, i) => this.tarjeta(m, i, 'nivel')));
+      this.el.querySelector('[data-id=mapas] .mapas').append(...mapas.map((m, i) => this.tarjeta(m, i)));
     } else {
+      this.el.querySelector('[data-panel=campana]').remove();
       this.el.querySelector('[data-panel=multijugador]').outerHTML =
         '<button data-accion="copiar">Copiar enlace de la sala</button><button data-accion="salir">Salir de la sala</button>';
     }
     document.body.append(this.el);
+
+    const perfil = leerPerfil();
+    this.el.querySelector('[name=nombre]').value = perfil?.nombre ?? '';
+    this.el.querySelectorAll('[name=color]')[indiceColor(perfil?.color)].checked = true;
+    this.nombrarColor();
+    this.el.querySelector('.colores').addEventListener('change', () => this.nombrarColor());
 
     this.el.addEventListener('click', (e) => this.alClick(e.target.closest('button')));
     this.el.addEventListener('submit', (e) => {
@@ -99,14 +125,14 @@ export class Menu {
     addEventListener('keydown', (e) => this.alTeclear(e));
   }
 
-  /** Botón de un mapa: su plano, el nombre, cuántos hostiles tiene y una frase. */
-  tarjeta(mapa, i) {
+  /** Botón de un mapa (o `clase` = 'nivel' de la campaña): su plano, el nombre, cuántos hostiles tiene y una frase. */
+  tarjeta(mapa, i, clase = 'mapa') {
     const boton = document.createElement('button');
-    boton.dataset.mapa = i;
+    boton.dataset[clase] = i;
     const { lienzo, hostiles } = miniatura(mapa);
     boton.innerHTML = '<span><strong></strong><em></em><span class="frase"></span></span>';
-    boton.querySelector('strong').textContent = mapa.nombre;
-    boton.querySelector('em').textContent = `${hostiles} hostiles`;
+    boton.querySelector('strong').textContent = clase === 'nivel' ? `${i + 1}. ${mapa.nombre}` : mapa.nombre;
+    boton.querySelector('em').textContent = `${hostiles} hostiles${mapa.llaves ? ` · ${mapa.llaves.length} ${mapa.llaves.length === 1 ? 'llave' : 'llaves'}` : ''}`;
     boton.querySelector('.frase').textContent = mapa.descripcion;
     boton.prepend(lienzo);
     return boton;
@@ -122,13 +148,30 @@ export class Menu {
   }
 
   entrarASala(datos) {
-    this.multijugador({ ...datos, nombre: this.campo('nombre') || 'Marine' });
+    const perfil = { nombre: this.campo('nombre') || 'Marine', color: this.color.value };
+    guardarPerfil(perfil);
+    this.multijugador({ ...datos, ...perfil });
+  }
+
+  /** El botón del color elegido. */
+  get color() { return this.el.querySelector('[name=color]:checked'); }
+
+  nombrarColor() {
+    this.el.querySelector('.colores b').textContent = this.color.title;
+  }
+
+  /** Llegó con el enlace de una sala y es su primera vez: que elija nombre y color antes de entrar. */
+  invitar(sala) {
+    this.el.querySelector('[name=sala]').value = sala.slice(0, 5);
+    this.abrir('multijugador');
+    this.aviso('Te invitaron a una sala: elige tu nombre y tu color, y pulsa Unirse.');
   }
 
   alClick(boton) {
     if (!boton) return;
-    const { accion, panel, crear, mapa } = boton.dataset;
-    if (mapa && this.modo) {
+    const { accion, panel, crear, mapa, nivel } = boton.dataset;
+    if (nivel) this.jugarNivel(Number(nivel));
+    else if (mapa && this.modo) {
       this.entrarASala({ sala: 'crear', modo: this.modo, mapa: this.mapas[mapa].id });
     } else if (mapa) {
       this.lugar(this.mapas[mapa].nombre);
@@ -154,7 +197,8 @@ export class Menu {
     const paso = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.code];
     if (!paso || (e.target.matches?.('input') && /Left|Right/.test(e.code))) return;
     e.preventDefault();
-    const items = [...this.el.querySelectorAll('nav:not([hidden]) :is(button, input):enabled')];
+    // los colores cuentan como uno solo: entre ellos se cambia con izquierda y derecha
+    const items = [...this.el.querySelectorAll('nav:not([hidden]) :is(button, input:not([type=radio]:not(:checked))):enabled')];
     const i = items.indexOf(document.activeElement);
     // sin foco: bajar va al primero y subir al último
     items[i < 0 ? (paso > 0 ? 0 : items.length - 1) : (i + paso + items.length) % items.length].focus();
@@ -166,6 +210,10 @@ export class Menu {
 
   abrir(panel) {
     this.panel = panel;
+    if (panel === 'campana') {
+      const n = this.desbloqueados();
+      this.el.querySelectorAll('[data-nivel]').forEach((b, i) => (b.disabled = i >= n));
+    }
     this.aviso('');
     for (const nav of this.el.querySelectorAll('nav')) nav.hidden = nav.dataset.id !== panel;
     this.el.querySelector('nav:not([hidden]) :is(button, input):enabled').focus();

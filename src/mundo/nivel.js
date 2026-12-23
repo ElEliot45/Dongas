@@ -3,6 +3,7 @@
 import { CONFIG } from '../config.js';
 
 export const GROSOR_PUENTE = 0.12;
+export const ALTO_PUERTA = 2.2; // del hueco; lo que falta hasta el techo es dintel
 export const SOLIDOS = new Set(['#', 'P', 'W']);
 const ENEMIGOS = { d: 'centinela', b: 'bruto', m: 'legionario', g: 'trasgo' };
 // Objetos para recoger: armas (mayúsculas), munición (minúsculas) y curas (h/H salud, a/A escudo)
@@ -22,6 +23,7 @@ export class Nivel {
     this.spawns = [];
     this.objetos = [];
     this.celdas = [];
+    this.alturaPared = datos.techo ?? CONFIG.alturaPared;
 
     datos.mapa.forEach((fila, z) => {
       if (fila.length !== this.ancho) {
@@ -38,11 +40,39 @@ export class Nivel {
     if (!this.inicio) throw new Error("Mapa: falta el inicio del jugador ('S')");
 
     this.escaleras = (datos.escaleras ?? []).map((e) => ({
-      ancho: 1, pasos: 6, descanso: 0, tipo: 'escalera', ...e, d: DIRECCIONES[e.dir],
+      ancho: 1, pasos: 6, base: 0, descanso: 0, tipo: 'escalera', ...e, d: DIRECCIONES[e.dir],
     }));
     this.puentes = datos.puentes ?? [];
     // bloques macizos desde el suelo (cajas, balcones): se suben por escalera o saltando
     this.plataformas = datos.plataformas ?? [];
+
+    // ---------- Campaña: llaves, puertas y salida (los demás mapas no llevan) ----------
+    this.salida = datos.salida ?? null;
+    for (const { x, z, id } of datos.llaves ?? []) this.objetos.push({ tipo: 'llave', id, x, z });
+    this.cerradas = new Set(); // casillas tapadas por una puerta
+    this.dinteles = new Map(); // casilla → altura del dintel
+    this.puertas = (datos.puertas ?? []).map((p) => {
+      const celdas = [];
+      for (let z = Math.ceil(p.z0); z < p.z1; z++) for (let x = Math.ceil(p.x0); x < p.x1; x++) celdas.push([x, z]);
+      const [x, z] = celdas[0];
+      const base = this.altura((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, 99);
+      for (const [cx, cz] of celdas) {
+        this.cerradas.add(cz * this.ancho + cx);
+        this.dinteles.set(cz * this.ancho + cx, base + ALTO_PUERTA);
+      }
+      // cruzaX = se pasa a lo largo de x: hay pared en los costados z
+      return { ...p, celdas, base, cruzaX: SOLIDOS.has(this.celda(x, z - 1)), abierta: false };
+    });
+  }
+
+  abrirPuerta(p) {
+    p.abierta = true;
+    for (const [x, z] of p.celdas) this.cerradas.delete(z * this.ancho + x);
+  }
+
+  /** Altura del techo en un punto: el del mapa, o el dintel si es una puerta. */
+  tope(x, z) {
+    return this.dinteles.get(Math.round(z) * this.ancho + Math.round(x)) ?? this.alturaPared;
   }
 
   celda(x, z) {
@@ -50,7 +80,7 @@ export class Nivel {
   }
 
   esSolido(x, z) {
-    return SOLIDOS.has(this.celda(x, z));
+    return SOLIDOS.has(this.celda(x, z)) || this.cerradas.has(Math.round(z) * this.ancho + Math.round(x));
   }
 
   /** Altura del suelo de una escalera en (px, pz), o 0 si no estás sobre ella. */
@@ -58,10 +88,10 @@ export class Nivel {
     const [dx, dz] = e.d;
     const avance = (px - e.x) * dx + (pz - e.z) * dz;
     const lado = (pz - e.z) * dx - (px - e.x) * dz;
-    if (lado < -0.5 || lado >= e.ancho - 0.5 || avance < 0 || avance >= e.largo + e.descanso) return 0;
+    if (lado < -0.5 || lado >= e.ancho - 0.5 || avance < 0 || avance > e.largo + e.descanso) return 0;
     if (avance >= e.largo) return e.alto;
     const t = avance / e.largo;
-    return e.tipo === 'rampa' ? t * e.alto : (Math.ceil(t * e.pasos) / e.pasos) * e.alto;
+    return e.base + (e.alto - e.base) * (e.tipo === 'rampa' ? t : Math.ceil(t * e.pasos) / e.pasos);
   }
 
   /**
@@ -87,7 +117,7 @@ export class Nivel {
    * Un puente es techo justo cuando no cuenta como suelo (ver `altura`).
    */
   techo(px, pz, nivel, r = 0) {
-    let h = CONFIG.alturaPared;
+    let h = this.tope(px, pz);
     for (const p of this.puentes) {
       const toca = px + r > p.x0 && px - r < p.x1 && pz + r > p.z0 && pz - r < p.z1;
       if (toca && nivel < p.alto - CONFIG.alturaPaso) h = Math.min(h, p.alto - GROSOR_PUENTE);

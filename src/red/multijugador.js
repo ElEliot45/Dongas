@@ -6,16 +6,17 @@ import { Conexion } from './conexion.js';
 import { DisparosRemotos } from './disparosRemotos.js';
 import { EnemigosRemotos } from './enemigosRemotos.js';
 import { JugadoresRemotos } from './jugadoresRemotos.js';
+import { indiceColor, leerPerfil } from './perfil.js';
 
 const dir = new THREE.Vector3();
 const CADA_GOLPES = 0.05; // segundos entre avisos de daño (el láser hiere en cada cuadro)
 const redondear = (n) => Math.round(n * 100) / 100;
 
 /**
- * Devuelve null si la URL no pide multijugador.
+ * Devuelve null si la URL no pide multijugador, o si es una invitación y aún no has elegido nombre y color.
  * @param op.eventos  lo que main.js hace con cada suceso:
  *   entrar({ mapa, pos, recogidos })  la sala nos aceptó: hay que cargar su mapa
- *   danio()  morir(autor)  reaparecer(pos)  matar(victima)
+ *   danio(soloEscudo)  morir(autor)  reaparecer(pos)  matar(victima)
  *   recogido(i, porMi)  aparece(i)    objetos del mapa
  *   victoria()                        cooperativo: mapa limpio
  *   fin(ganador, bajas)               todos contra todos: ganador = { apodo, yo }
@@ -24,8 +25,10 @@ const redondear = (n) => Math.round(n * 100) / 100;
 export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }) {
   const url = new URL(location.href);
   const sala = url.searchParams.get('sala');
-  if (!sala) return null;
-  const nombre = url.searchParams.get('nombre') ?? 'Marine';
+  const perfil = leerPerfil();
+  if (!sala || (!perfil && !url.searchParams.has('nombre'))) return null;
+  const nombre = url.searchParams.get('nombre') ?? perfil.nombre;
+  const colorPedido = indiceColor(url.searchParams.get('color') ?? perfil?.color);
 
   const cartel = document.createElement('div');
   cartel.style.cssText = 'position:fixed;top:8px;left:8px;z-index:20;color:#9fd8ff;font:14px monospace;pointer-events:none';
@@ -54,6 +57,7 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
       url.searchParams.delete('modo');
       url.searchParams.delete('mapa');
       url.searchParams.delete('nombre');
+      url.searchParams.delete('color');
       history.replaceState(null, '', url);
       ponerReloj(m.reloj);
       refrescar();
@@ -72,9 +76,10 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
     },
     vida({ id, v, e, d, por }) {
       if (id === yo) {
+        const soloEscudo = v >= jugador.vida;
         jugador.vida = v;
         jugador.escudo = e;
-        if (d) eventos.danio();
+        if (d) eventos.danio(soloEscudo);
       } else if (d && por !== yo) remotos.lista.get(id)?.sangrar(ctx, d); // si fuiste tú, ya sangró
     },
     muerte({ id, por }) {
@@ -119,9 +124,9 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
     ? ['crear', {
       modo: url.searchParams.get('modo') ?? 'coop',
       mapa: url.searchParams.get('mapa') ?? 'estacion',
-      nombre,
+      nombre, color: colorPedido,
     }]
-    : ['unir', { sala, nombre }]);
+    : ['unir', { sala, nombre, color: colorPedido }]);
 
   /** Junta el daño de varios cuadros en un solo mensaje. */
   function avisarGolpes(dt) {
@@ -152,6 +157,8 @@ export function iniciarMultijugador({ escena, camara, jugador, assets, eventos }
     get companeros() { return modo === 'coop' ? remotos.blancos : []; },
     crearEnemigos(spawns, grupo) { if (modo === 'coop') enemigos.crear(spawns, grupo); },
     get color() { return ficha.color; },
+    /** El que elegiste; si otro ya lo tenía, `color` es distinto. */
+    colorPedido,
     get bajas() { return puntos.get(yo)?.[0] ?? 0; },
     /** Segundos que quedan de ronda, o null si no hay reloj; `corre` es false si faltan rivales. */
     get reloj() {

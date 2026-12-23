@@ -1,8 +1,7 @@
 // Crea la geometría visible del nivel: paredes, ventanas, piso, techo,
 // escaleras, puentes y luces.
 import * as THREE from 'three/webgpu';
-import { CONFIG } from '../config.js';
-import { GROSOR_PUENTE, SOLIDOS } from './nivel.js';
+import { ALTO_PUERTA, GROSOR_PUENTE, SOLIDOS } from './nivel.js';
 
 /**
  * Caja cuyas UV están en unidades del mundo: la textura se repite 1 vez por
@@ -28,6 +27,21 @@ function planoRepetido(w, h, escala = 1) {
   return geo;
 }
 
+/** Rampa maciza: una caja con la cara de arriba inclinada, de `base` a `alto` a lo largo de +x. */
+function cuna(largo, base, alto, ancho) {
+  const geo = new THREE.BoxGeometry(largo, 1, ancho);
+  const { position: p, uv } = geo.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) < 0 ? 0 : p.getX(i) < 0 ? base : alto;
+    p.setY(i, y);
+    const cara = Math.floor(i / 4); // +x, -x, +y, -y, +z, -z
+    if (cara < 2) uv.setXY(i, p.getZ(i), y);
+    else uv.setXY(i, p.getX(i), cara < 4 ? p.getZ(i) : y);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** Un InstancedMesh con una copia de `geo` en cada posición. */
 function instancias(geo, mat, posiciones) {
   const malla = new THREE.InstancedMesh(geo, mat, posiciones.length);
@@ -38,7 +52,7 @@ function instancias(geo, mat, posiciones) {
 }
 
 export function construirNivel(nivel, assets, escena) {
-  const H = CONFIG.alturaPared;
+  const H = nivel.alturaPared;
   const tx = assets.texturas;
   const { pared: colorPared = 0xffffff, piso: colorPiso = 0xffffff } = nivel.datos.colores ?? {}; // tinte del mapa
 
@@ -126,12 +140,12 @@ export function construirNivel(nivel, assets, escena) {
 
     if (e.descanso > 0) bloque(e.descanso, e.alto, e.largo + e.descanso / 2);
     if (e.tipo === 'rampa') {
-      const rampa = bloque(Math.hypot(e.largo, e.alto), 0.05, e.largo / 2);
-      rampa.position.y = e.alto / 2 - 0.025;
-      rampa.rotation.z = Math.atan2(e.alto, e.largo);
+      const rampa = new THREE.Mesh(cuna(e.largo, e.base, e.alto, e.ancho), mat.piso);
+      rampa.position.set(e.largo / 2, 0, (e.ancho - 1) / 2);
+      grupo.add(rampa);
     } else {
       const huella = e.largo / e.pasos;
-      for (let i = 0; i < e.pasos; i++) bloque(huella, ((i + 1) * e.alto) / e.pasos, huella * (i + 0.5));
+      for (let i = 0; i < e.pasos; i++) bloque(huella, e.base + ((i + 1) * (e.alto - e.base)) / e.pasos, huella * (i + 0.5));
     }
   }
 
@@ -154,10 +168,19 @@ export function construirNivel(nivel, assets, escena) {
     escena.add(bloque);
   }
 
+  // ---------- Dinteles: la pared que queda sobre cada puerta (la hoja se guarda dentro) ----------
+  for (const p of nivel.puertas) {
+    const alto = H - p.base - ALTO_PUERTA;
+    if (alto <= 0) continue;
+    const dintel = new THREE.Mesh(cajaRepetida(p.x1 - p.x0, alto, p.z1 - p.z0), mat.pared);
+    dintel.position.set((p.x0 + p.x1) / 2, H - alto / 2, (p.z0 + p.z1) / 2);
+    escena.add(dintel);
+  }
+
   // ---------- Luces ----------
   for (const l of nivel.datos.luces ?? []) {
     const luz = new THREE.PointLight(l.color, l.intensidad, l.alcance ?? 11, 1.4);
-    luz.position.set(l.x, H - 0.3, l.z);
+    luz.position.set(l.x, l.y ?? H - 0.3, l.z);
     escena.add(luz);
   }
 }

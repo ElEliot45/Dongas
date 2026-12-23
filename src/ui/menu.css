@@ -110,17 +110,22 @@
   font-weight: normal;
 }
 
+/* nivel de la campaña que aún no has alcanzado */
+#menu .niveles button:disabled {
+  opacity: 0.4;
+}
+
 /* al elegir mapa hace falta sitio: el título se encoge */
-#menu:has([data-id='mapas']:not([hidden])) {
+#menu:has(:is([data-id='mapas'], [data-id='campana']):not([hidden])) {
   gap: 20px;
   justify-content: safe center;
 }
 
-#menu:has([data-id='mapas']:not([hidden])) header p {
+#menu:has(:is([data-id='mapas'], [data-id='campana']):not([hidden])) header p {
   display: none;
 }
 
-#menu:has([data-id='mapas']:not([hidden])) h1 canvas {
+#menu:has(:is([data-id='mapas'], [data-id='campana']):not([hidden])) h1 canvas {
   width: min(294px, 100%);
 }
 
@@ -179,6 +184,52 @@
   background: #070a12;
   color: #fff;
   font: 18px var(--fuente);
+}
+
+/* Color del personaje: un retrato por color (primer cuadro de su hoja de caras) */
+#menu .colores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+#menu .colores legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  color: #aab6cc;
+}
+
+#menu .colores b {
+  color: #fff;
+}
+
+#menu .colores input {
+  appearance: none;
+  width: 60px;
+  height: 60px;
+  margin: 0;
+  padding: 0;
+  background: #070a12 0 0 / 600% 100% no-repeat;
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+#menu .colores input:hover {
+  border-color: #aab6cc;
+}
+
+#menu .colores input:checked {
+  border-color: var(--naranja);
+  box-shadow: 0 0 12px rgba(255, 154, 60, 0.6);
+}
+
+#menu .colores input:focus-visible {
+  outline: 2px solid var(--cian);
+  outline-offset: 2px;
 }
 
 #menu input:focus {

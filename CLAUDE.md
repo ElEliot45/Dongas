@@ -25,6 +25,8 @@ assets se generan por código (`npm run assets`). Estructura y controles: ver
   plataformas y techos altos.
 - `docs/contexto/sesion-multijugador.md`: multijugador (servidor y red), menú,
   salto y ataques especiales con click derecho.
+- `docs/contexto/sesion-campana.md`: campaña (llaves, puertas, trampas, salida),
+  sus 4 niveles y cómo hacer otro.
 - Guías: `docs/guia-armas.md`, `docs/guia-multiplayer.md`.
 
 ## Reglas técnicas que conviene no romper

@@ -72,7 +72,7 @@ export class Jugador {
     const parado = Math.min(this.escudo, danio);
     this.escudo -= parado;
     this.vida = Math.max(0, this.vida - (danio - parado));
-    ctx.hud.recibirDanio();
+    ctx.hud.recibirDanio(parado === danio);
     ctx.sfx.dolorJugador();
     if (!this.vivo) ctx.alMorirJugador();
   }

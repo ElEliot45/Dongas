@@ -27,9 +27,11 @@ export class Sala {
 
   get llena() { return this.jugadores.size >= MAX_JUGADORES; }
 
-  entrar(ws, nombre) {
+  /** @param pedido  índice del color que quiere; si está ocupado o no existe, le toca el primero libre */
+  entrar(ws, nombre, pedido) {
     const usados = new Set([...this.jugadores.values()].map((o) => o.color));
-    const color = COLORES.findIndex((_, i) => !usados.has(i)); // siempre hay: caben tantos como colores
+    const libre = Number.isInteger(pedido) && COLORES[pedido] && !usados.has(pedido);
+    const color = libre ? pedido : COLORES.findIndex((_, i) => !usados.has(i)); // siempre hay: caben tantos como colores
     const j = {
       id: this.siguienteId++, ws, nombre, color,
       x: 0, y: 0, z: 0, a: 0, p: 0, // los pone partida.preparar()

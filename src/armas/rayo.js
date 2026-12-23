@@ -1,6 +1,5 @@
 // Matemática de rayos (impacto instantáneo). La usan la escopeta y el láser.
 // Un rayo es P(t) = O + t·D con D unitario, así que t es la distancia recorrida.
-import { CONFIG } from '../config.js';
 
 /**
  * Distancia t a la primera pared en dirección `dir` (unitaria), o Infinity.
@@ -53,13 +52,14 @@ export function distanciaAEnemigo(origen, dir, e, margen = 0) {
 
 /**
  * Primer t en que el rayo se mete en algo macizo del suelo (plataformas,
- * escalones, puentes vistos desde arriba). Avanza en pasos de 0.2 y luego
+ * escalones, puentes vistos desde arriba) o en el dintel de una puerta. Avanza en pasos de 0.2 y luego
  * afina con una búsqueda binaria entre el último punto libre y el primero dentro.
  */
 function distanciaASuelo(nivel, origen, dir, maxT) {
   const dentro = (t) => {
     const y = origen.y + dir.y * t;
-    return y < nivel.altura(origen.x + dir.x * t, origen.z + dir.z * t, y);
+    const x = origen.x + dir.x * t, z = origen.z + dir.z * t;
+    return y < nivel.altura(x, z, y) || y > nivel.tope(x, z);
   };
   for (let t = 0.2; t < maxT; t += 0.2) {
     if (!dentro(t)) continue;
@@ -77,7 +77,7 @@ function distanciaASuelo(nivel, origen, dir, maxT) {
 function distanciaATerreno(ctx, origen, dir, maxDist) {
   let t = Math.min(maxDist, distanciaAPared(ctx.nivel, origen, dir, maxDist));
   if (dir.y < 0) t = Math.min(t, (0 - origen.y) / dir.y);                  // piso
-  if (dir.y > 0) t = Math.min(t, (CONFIG.alturaPared - origen.y) / dir.y); // techo
+  if (dir.y > 0) t = Math.min(t, (ctx.nivel.alturaPared - origen.y) / dir.y); // techo
   return Math.min(t, distanciaASuelo(ctx.nivel, origen, dir, t));            // plataformas y escaleras
 }
 

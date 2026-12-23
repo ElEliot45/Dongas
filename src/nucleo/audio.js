@@ -101,6 +101,21 @@ export const sfx = {
   garra(v = 1) {
     ruido({ dur: 0.18, vol: 0.3 * v, desde: 900, hasta: 200 });
   },
+  /** Hoja pesada que sube: motor y golpe final. */
+  puerta(v = 1) {
+    tono({ tipo: 'sawtooth', desde: 55, hasta: 95, dur: 0.65, vol: 0.25 * v });
+    ruido({ dur: 0.65, vol: 0.22 * v, desde: 500, hasta: 900 });
+    ruido({ dur: 0.12, vol: 0.35 * v, desde: 900, hasta: 100, retardo: 0.62 });
+  },
+  cerrada() {
+    for (const retardo of [0, 0.14]) tono({ tipo: 'square', desde: 130, hasta: 110, dur: 0.1, vol: 0.2, retardo });
+  },
+  llave() {
+    [660, 880, 1320].forEach((desde, i) => tono({ tipo: 'triangle', desde, dur: 0.18, vol: 0.25, retardo: i * 0.09 }));
+  },
+  nivelCompletado() {
+    [392, 523, 659, 784].forEach((desde, i) => tono({ tipo: 'square', desde, dur: i === 3 ? 0.5 : 0.14, vol: 0.16, retardo: i * 0.13 }));
+  },
   salto() {
     ruido({ dur: 0.12, vol: 0.12, desde: 700, hasta: 1600 });
   },

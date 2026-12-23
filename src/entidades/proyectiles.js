@@ -1,6 +1,5 @@
 // Proyectiles (plasma del jugador y de los enemigos, cohetes) y sus impactos.
 import * as THREE from 'three/webgpu';
-import { CONFIG } from '../config.js';
 import { atenuar } from '../nucleo/audio.js';
 import { Billboard } from './sprite.js';
 
@@ -74,7 +73,7 @@ export class Proyectiles {
         const { x, y, z } = p.pos;
 
         // paredes, piso/escaleras/puentes y techo
-        if (nivel.esSolido(x, z) || y < nivel.altura(x, z, y) || y > CONFIG.alturaPared) {
+        if (nivel.esSolido(x, z) || y < nivel.altura(x, z, y) || y > nivel.tope(x, z)) {
           return this.terminar(p, ctx);
         }
 
@@ -122,6 +121,13 @@ export class Proyectiles {
       imp.sprite.mesh.quaternion.copy(camara.quaternion);
       return true;
     });
+  }
+
+  /** Quita todos de golpe (al cambiar de nivel). */
+  vaciar() {
+    for (const p of [...this.activos, ...this.impactos]) p.sprite.destruir();
+    this.activos = [];
+    this.impactos = [];
   }
 
   /** Destello breve en `pos` (impactos de perdigones, del láser, estela del cohete). */
