@@ -20,7 +20,7 @@ export async function cargarAssets() {
   const mundo = { repetir: true };
   const sprite = { mipmaps: false };
   const [pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana, nebulosa, planeta, centinela, bruto, plasmaAzul, plasmaRojo,
-    objetos, explosion, cohete, chispa, rayoLaser, legionario, trasgo] =
+    objetos, explosion, cohete, chispa, rayoLaser, legionario, trasgo, curas] =
     await Promise.all([
       textura('texturas/pared.png', mundo),
       textura('texturas/pared_panel.png', mundo),
@@ -42,12 +42,13 @@ export async function cargarAssets() {
       textura('sprites/rayo_laser.png', { ...sprite, repetir: true, pixelado: false }),
       textura('sprites/legionario.png', sprite),
       textura('sprites/trasgo.png', sprite),
+      textura('sprites/curas.png', sprite),
     ]);
 
   return {
     texturas: { pared, panel, panelEmisivo, piso, techo, techoEmisivo, ventana },
     cielo: { nebulosa, planeta },
-    sprites: { centinela, bruto, legionario, trasgo, plasmaAzul, plasmaRojo, objetos, explosion, cohete, chispa, rayoLaser },
+    sprites: { centinela, bruto, legionario, trasgo, plasmaAzul, plasmaRojo, objetos, explosion, cohete, chispa, rayoLaser, curas },
     // Las armas se dibujan en el HUD (HTML): basta con la URL de cada hoja (ver armas/definiciones.js).
     // La de los iconos del inventario también se usa en el HUD.
     iconos: asset('sprites/objetos.png'),

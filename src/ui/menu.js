@@ -3,6 +3,7 @@
 import './menu.css';
 import { CONFIG } from '../config.js';
 import { dibujarTitulo } from './titulo.js';
+import { miniatura } from './miniatura.js';
 
 const CONTROLES = [
   [['W', 'A', 'S', 'D'], 'Moverse'],
@@ -30,6 +31,11 @@ const PANELES = {
     <button data-panel="controles">Controles</button>
     <button data-accion="salir">Salir al menú</button>`,
 
+  mapas: `
+    <h2>Elige un mapa</h2>
+    <div class="mapas"></div>
+    <button data-volver>Volver</button>`,
+
   controles: `
     <h2>Controles</h2>
     <dl>${CONTROLES.map(([teclas, texto]) => `
@@ -53,12 +59,14 @@ const PANELES = {
 export class Menu {
   /**
    * @param op.lugar         texto bajo el título
-   * @param op.jugar         empezar o continuar la partida
+   * @param op.mapas         los que se pueden elegir; sin ellos, "Jugar" empieza directamente
+   * @param op.jugar         (mapa?) empezar en ese mapa, o continuar la partida
    * @param op.salir         abandonar la partida
    * @param op.multijugador  ({ sala, modo?, nombre }) → entrar a una sala
    */
-  constructor({ lugar, jugar, salir, multijugador }) {
+  constructor({ lugar, mapas, jugar, salir, multijugador }) {
     this.acciones = { jugar, salir };
+    this.mapas = mapas;
     this.multijugador = multijugador;
     this.raiz = 'principal'; // panel al que regresa "Volver"
 
@@ -71,6 +79,10 @@ export class Menu {
       <p class="aviso" role="status"></p>`;
     this.el.querySelector('h1').append(dibujarTitulo('DONGAS'));
     this.el.querySelector('header p').textContent = lugar;
+    if (mapas) {
+      this.el.querySelector('[data-id=principal] [data-accion=jugar]').outerHTML = '<button data-panel="mapas">Jugar</button>';
+      this.el.querySelector('.mapas').append(...mapas.map((m, i) => this.tarjeta(m, i)));
+    }
     document.body.append(this.el);
 
     this.el.addEventListener('click', (e) => this.alClick(e.target.closest('button')));
@@ -79,6 +91,19 @@ export class Menu {
       this.entrarASala({ sala: this.campo('sala').toUpperCase() });
     });
     addEventListener('keydown', (e) => this.alTeclear(e));
+  }
+
+  /** Botón de un mapa: su plano, el nombre, cuántos hostiles tiene y una frase. */
+  tarjeta(mapa, i) {
+    const boton = document.createElement('button');
+    boton.dataset.mapa = i;
+    const { lienzo, hostiles } = miniatura(mapa);
+    boton.innerHTML = '<span><strong></strong><em></em><span class="frase"></span></span>';
+    boton.querySelector('strong').textContent = mapa.nombre;
+    boton.querySelector('em').textContent = `${hostiles} hostiles`;
+    boton.querySelector('.frase').textContent = mapa.descripcion;
+    boton.prepend(lienzo);
+    return boton;
   }
 
   campo(nombre) {
@@ -91,8 +116,11 @@ export class Menu {
 
   alClick(boton) {
     if (!boton) return;
-    const { accion, panel, crear } = boton.dataset;
-    if (accion) this.acciones[accion]();
+    const { accion, panel, crear, mapa } = boton.dataset;
+    if (mapa) {
+      this.el.querySelector('header p').textContent = this.mapas[mapa].nombre;
+      this.acciones.jugar(this.mapas[mapa]);
+    } else if (accion) this.acciones[accion]();
     else if (panel) this.abrir(panel);
     else if (crear) this.entrarASala({ sala: 'crear', modo: crear });
     else if ('volver' in boton.dataset) this.abrir(this.raiz);
@@ -102,8 +130,8 @@ export class Menu {
   alTeclear(e) {
     if (this.el.hidden) return;
     if (e.code === 'Escape' && this.panel !== this.raiz) return this.abrir(this.raiz);
-    const paso = { ArrowDown: 1, ArrowUp: -1 }[e.code];
-    if (!paso) return;
+    const paso = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[e.code];
+    if (!paso || (e.target.matches?.('input') && /Left|Right/.test(e.code))) return;
     e.preventDefault();
     const items = [...this.el.querySelectorAll('nav:not([hidden]) :is(button, input):enabled')];
     const i = items.indexOf(document.activeElement);

@@ -40,13 +40,14 @@ function instancias(geo, mat, posiciones) {
 export function construirNivel(nivel, assets, escena) {
   const H = CONFIG.alturaPared;
   const tx = assets.texturas;
+  const { pared: colorPared = 0xffffff, piso: colorPiso = 0xffffff } = nivel.datos.colores ?? {}; // tinte del mapa
 
   const mat = {
-    pared: new THREE.MeshLambertMaterial({ map: tx.pared }),
+    pared: new THREE.MeshLambertMaterial({ map: tx.pared, color: colorPared }),
     panel: new THREE.MeshLambertMaterial({
-      map: tx.panel, emissiveMap: tx.panelEmisivo, emissive: 0xffffff, emissiveIntensity: 1.4,
+      map: tx.panel, color: colorPared, emissiveMap: tx.panelEmisivo, emissive: 0xffffff, emissiveIntensity: 1.4,
     }),
-    piso: new THREE.MeshLambertMaterial({ map: tx.piso }),
+    piso: new THREE.MeshLambertMaterial({ map: tx.piso, color: colorPiso }),
     techo: new THREE.MeshLambertMaterial({
       map: tx.techo, emissiveMap: tx.techoEmisivo, emissive: 0xffffff, emissiveIntensity: 1.2,
     }),
@@ -155,7 +156,7 @@ export function construirNivel(nivel, assets, escena) {
 
   // ---------- Luces ----------
   for (const l of nivel.datos.luces ?? []) {
-    const luz = new THREE.PointLight(l.color, l.intensidad, 11, 1.4);
+    const luz = new THREE.PointLight(l.color, l.intensidad, l.alcance ?? 11, 1.4);
     luz.position.set(l.x, H - 0.3, l.z);
     escena.add(luz);
   }

@@ -1,16 +1,23 @@
-// Armas y munición repartidas por el mapa. Flotan y se recogen al pasar encima.
+// Armas, munición, salud y escudos repartidos por el mapa. Flotan y se recogen al pasar encima.
 import { ARMAS, MUNICION } from '../armas/definiciones.js';
+import { CURAS } from './curas.js';
 import { Billboard } from './sprite.js';
 
 const TAMANO = 0.5;
 const RADIO_RECOGER = 0.55; // distancia horizontal (centro a centro)
 const CUADROS = 8;          // iconos en objetos.png
+const CUADROS_CURAS = 4;    // y en curas.png
 
 export class Objetos {
-  constructor(lista, textura, escena) {
+  /** @param sprites  assets.sprites (usa `objetos` y `curas`) */
+  constructor(lista, sprites, escena) {
     this.objetos = lista.map(({ tipo, id, x, z }, i) => {
-      const def = tipo === 'arma' ? ARMAS[id] : MUNICION[id];
-      const sprite = new Billboard(textura, { cuadros: CUADROS, ancho: TAMANO, alto: TAMANO });
+      const cura = tipo === 'cura';
+      const def = { arma: ARMAS, municion: MUNICION, cura: CURAS }[tipo][id];
+      const lado = cura ? def.tamano : TAMANO;
+      const sprite = new Billboard(cura ? sprites.curas : sprites.objetos, {
+        cuadros: cura ? CUADROS_CURAS : CUADROS, ancho: lado, alto: lado,
+      });
       sprite.cuadro(def.icono);
       sprite.mesh.position.set(x, 0, z);
       escena.add(sprite.mesh);
@@ -36,11 +43,19 @@ export class Objetos {
 
       const recogido = o.tipo === 'arma'
         ? inventario.darArma(o.id)
-        : inventario.agregarMunicion(o.id, MUNICION[o.id].caja);
+        : o.tipo === 'cura'
+          ? jugador.recuperar(CURAS[o.id].da, CURAS[o.id].puntos)
+          : inventario.agregarMunicion(o.id, MUNICION[o.id].caja);
       if (!recogido) continue; // lleno: se queda en el mapa
 
       o.activo = false;
       o.sprite.destruir();
+      if (o.tipo === 'cura') {
+        const { nombre, da, puntos } = CURAS[o.id];
+        ctx.sfx.curar(da);
+        ctx.hud.aviso(`${nombre} +${puntos}`);
+        continue;
+      }
       ctx.sfx.recoger(o.tipo === 'arma');
       const nombre = o.tipo === 'arma' ? ARMAS[o.id].nombre : `${MUNICION[o.id].nombre} +${MUNICION[o.id].caja}`;
       ctx.hud.aviso(o.tipo === 'arma' ? `¡${nombre}!` : nombre);

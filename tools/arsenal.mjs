@@ -16,6 +16,7 @@
 import { Raster, rng, fbm, mezclar, escalar, clamp } from './lib/raster.mjs';
 import { barra, fogonazo } from './lib/sombreado.mjs';
 import { Escena3D, circulo, chaflan } from './lib/escena3d.mjs';
+import { tentaculo as dibujarTentaculo } from './lib/tentaculo.mjs';
 
 const CONTORNO = [8, 10, 14];
 // piel del extraterrestre (los tentáculos que sostienen las armas)
@@ -58,32 +59,9 @@ function conFondo(escena, pintarFondo) {
 // ---------------------------------------------------------------------------
 //  Tentáculos (las "manos")
 // ---------------------------------------------------------------------------
-/** Punto de una curva de Bézier cúbica en 3D. */
-function bezier([p0, p1, p2, p3], t) {
-  const a = 1 - t;
-  return [0, 1, 2].map((i) => a * a * a * p0[i] + 3 * a * a * t * p1[i] + 3 * a * t * t * p2[i] + t * t * t * p3[i]);
-}
-
-const enTramo = (tramo, t) => (typeof tramo === 'function' ? tramo(t) : bezier(tramo, t));
-
-/**
- * Un tentáculo: tramos de Bézier encadenados, dibujados como esferas que se
- * solapan (un tramo también puede ser una función t → punto). El radio baja de r0 a r1. Las ventosas miran hacia `ventosas` [a, h, l].
- */
-function tentaculo(e, tramos, r0, r1, ventosas = [-0.6, 0.3, 0.74]) {
-  const PASOS = 120, total = tramos.length * PASOS;
-  e.id++;
-  for (let i = 0; i <= total; i++) {
-    const tramo = Math.min(tramos.length - 1, Math.floor(i / PASOS));
-    const p = enTramo(tramos[tramo], i / PASOS - tramo);
-    e.esfera(p, r0 + ((r1 - r0) * i) / total, PIEL, { mismaPieza: true, metal: 40, desgaste: 0.25 });
-  }
-  for (let i = 24; i < total - 16; i += 30) {
-    const tramo = Math.min(tramos.length - 1, Math.floor(i / PASOS));
-    const p = enTramo(tramos[tramo], i / PASOS - tramo), rad = r0 + ((r1 - r0) * i) / total;
-    e.esfera(p.map((v, k) => v + ventosas[k] * rad * 0.72), rad * 0.5, VENTOSA, { mismaPieza: true });
-  }
-}
+/** Tentáculo con la piel del jugador. */
+const tentaculo = (e, tramos, r0, r1, ventosas) =>
+  dibujarTentaculo(e, tramos, r0, r1, { piel: PIEL, ventosa: VENTOSA, ventosas });
 
 /** Tentáculo que sube desde abajo y da una vuelta a lo que haya en (a, h), de medio ancho l. */
 function manoDelantera(e, a, h, l) {

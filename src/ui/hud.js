@@ -31,6 +31,7 @@ export class Hud {
       <div class="aviso" data-aviso></div>
       <div class="barra">
         <div class="dato"><span class="etiqueta">SALUD</span><span class="valor" data-vida>100</span></div>
+        <div class="dato"><span class="etiqueta">ESCUDO</span><span class="valor escudo" data-escudo>0</span></div>
         <div class="dato municion">
           <span class="etiqueta" data-etiqueta-municion>ENERGÍA</span>
           <div class="medidor" data-medidor><div class="relleno" data-energia></div></div>
@@ -59,6 +60,7 @@ export class Hud {
       mano: $('.mano'),
       aviso: $('[data-aviso]'),
       vida: $('[data-vida]'),
+      escudo: $('[data-escudo]'),
       etiquetaMunicion: $('[data-etiqueta-municion]'),
       medidor: $('[data-medidor]'),
       energia: $('[data-energia]'),
@@ -126,10 +128,15 @@ export class Hud {
    * @param estado.municion  { tipo: 'barra' | 'numero' | 'nada', valor, etiqueta }
    * @param estado.ranuras   { actual, tiene: Set }
    */
-  actualizar(dt, { vida, municion, ranuras, enemigos, arma }) {
+  actualizar(dt, { vida, escudo, municion, ranuras, enemigos, arma }) {
     this.poner('vida', Math.ceil(vida), (v) => {
       this.el.vida.textContent = v;
       this.el.vida.classList.toggle('critico', v <= 25);
+    });
+
+    this.poner('escudo', Math.ceil(escudo), (v) => {
+      this.el.escudo.textContent = v;
+      this.el.escudo.classList.toggle('vacio', v === 0);
     });
 
     this.poner('etiquetaMunicion', municion.etiqueta, (v) => (this.el.etiquetaMunicion.textContent = v));
@@ -175,7 +182,9 @@ export class Hud {
     this.tiempoAviso = 1.8;
   }
 
-  recibirDanio() {
+  /** @param conEscudo  true si el escudo lo paró todo: el destello es azul */
+  recibirDanio(conEscudo = false) {
+    this.el.danio.classList.toggle('azul', conEscudo);
     this.intensidadDanio = Math.min(0.8, this.intensidadDanio + 0.5);
   }
 

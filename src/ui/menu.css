@@ -68,6 +68,62 @@
   cursor: default;
 }
 
+/* Selector de mapas: cada tarjeta lleva su plano a la izquierda */
+#menu .mapas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+  gap: 8px;
+  width: min(760px, 100%);
+}
+
+#menu .mapas button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  background: rgba(11, 15, 24, 0.85);
+  font-size: 18px;
+}
+
+#menu .mapas canvas {
+  flex: none;
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+#menu .mapas button > span {
+  display: grid;
+  gap: 4px;
+}
+
+#menu .mapas em {
+  color: var(--cian);
+  font-size: 13px;
+  font-style: normal;
+}
+
+#menu .mapas .frase {
+  color: #aab6cc;
+  font-size: 13px;
+  font-weight: normal;
+}
+
+/* al elegir mapa hace falta sitio: el título se encoge */
+#menu:has([data-id='mapas']:not([hidden])) {
+  gap: 20px;
+  justify-content: safe center;
+}
+
+#menu:has([data-id='mapas']:not([hidden])) header p {
+  display: none;
+}
+
+#menu:has([data-id='mapas']:not([hidden])) h1 canvas {
+  width: min(294px, 100%);
+}
+
 #menu small {
   margin-left: 10px;
   padding: 2px 8px;

@@ -46,6 +46,8 @@ export class Escena3D {
     this.brilla = new Uint8Array(w * h);
     this.id = 0;
     this.previo = null;   // transformación local extra (p. ej. cañones abiertos)
+    this.grano = 1.6;     // tamaño del desgaste (más = manchas más finas)
+    this.salto = 0.45;    // diferencia de profundidad que marca una línea entre piezas
     this.destello = null; // { pos: [a,h,l], color, radio }: luz del fogonazo
   }
 
@@ -102,7 +104,7 @@ export class Escena3D {
     const d = punto(n, LUZ);
     const refl = punto(vista, n.map((v, i) => 2 * d * v - LUZ[i])) * -1;
     let k = 0.42 + 0.72 * Math.max(0, d) + 0.1 * Math.min(0, d);
-    k += (ruido(local[0] * 1.6 + 50, local[1] * 1.6 + local[2] * 1.3 + 50, 1e9, 1e9, 7) - 0.5) * (op.desgaste ?? 0.07);
+    k += (ruido(local[0] * this.grano + 50, (local[1] + local[2] * 0.8125) * this.grano + 50, 1e9, 1e9, 7) - 0.5) * (op.desgaste ?? 0.07);
     k = Math.round(k * NIVELES) / NIVELES;
     let c = color.map((v) => v * k);
     if (refl > 0.86) c = c.map((v) => v + (op.metal ?? 30));
@@ -237,7 +239,7 @@ export class Escena3D {
       if (!this.brilla[i]) {
         const vecinos = [x > 0 && i - 1, x < this.w - 1 && i + 1, y > 0 && i - this.w, y < this.h - 1 && i + this.w];
         const tapado = vecinos.some((v) => v !== false && !this.brilla[v]
-          && this.pieza[v] !== this.pieza[i] && this.z[v] < this.z[i] - 0.45);
+          && this.pieza[v] !== this.pieza[i] && this.z[v] < this.z[i] - this.salto);
         const abajo = vecinos[3];
         if (tapado) c = c.map((v) => v * 0.5);
         else if (abajo !== false && this.pieza[abajo] === this.pieza[i]

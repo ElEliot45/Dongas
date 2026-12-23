@@ -5,10 +5,11 @@ import { CONFIG } from '../config.js';
 export const GROSOR_PUENTE = 0.12;
 export const SOLIDOS = new Set(['#', 'P', 'W']);
 const ENEMIGOS = { d: 'centinela', b: 'bruto', m: 'legionario', g: 'trasgo' };
-// Objetos para recoger: armas (mayúsculas) y munición (minúsculas)
+// Objetos para recoger: armas (mayúsculas), munición (minúsculas) y curas (h/H salud, a/A escudo)
 const OBJETOS = {
   E: ['arma', 'escopeta'], L: ['arma', 'laser'], R: ['arma', 'lanzacohetes'], X: ['arma', 'espada'],
   c: ['municion', 'cartuchos'], p: ['municion', 'celdas'], k: ['municion', 'cohetes'],
+  h: ['cura', 'saludPequena'], H: ['cura', 'saludGrande'], a: ['cura', 'escudoPequeno'], A: ['cura', 'escudoGrande'],
 };
 const DIRECCIONES = { '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1] };
 
@@ -131,6 +132,23 @@ export class Nivel {
     };
     if (puede(pos.x + dx, pos.z)) pos.x += dx;
     if (puede(pos.x, pos.z + dz)) pos.z += dz;
+  }
+
+  /**
+   * ¿Se puede ir andando en línea recta de a a b? Falla si hay una pared o un
+   * desnivel que no se sube sin saltar (tarimas, cajas); bajar siempre se puede.
+   */
+  pasoLibre(ax, az, bx, bz, h = this.altura(ax, az)) {
+    const pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.12));
+    for (let i = 1; i <= pasos; i++) {
+      // el pelo de más evita caer justo en el borde de una pieza, donde la altura es ambigua
+      const t = i / pasos, x = ax + (bx - ax) * t + 0.001, z = az + (bz - az) * t + 0.001;
+      if (this.esSolido(x, z)) return false;
+      const nueva = this.altura(x, z, h);
+      if (nueva - h > CONFIG.alturaPaso + 1e-6) return false;
+      h = nueva;
+    }
+    return true;
   }
 
   /** Línea de visión entre dos puntos del plano (solo paredes). */

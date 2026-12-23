@@ -69,6 +69,8 @@ personajes de otros juegos.
 - Ambos son `apostado`: no persiguen; si te ven, se mueven de lado sin bajar
   de su plataforma. Datos en `tiposEnemigo.js`, IA en `enemigo.js`
   (`seguirRafaga`, `dispararA`, `moverApostado`), dibujos en `tools/enemigos.mjs`.
+- Los 4 enemigos son modelos 3D con el mismo motor que las armas (cuadros de 128x128);
+  las partes vivas usan `tools/lib/tentaculo.mjs`, compartido con las manos del jugador.
 - `config.alturaPared` subió a 3.5 (techos más altos).
 - `nivel.plataformas`: bloques macizos `{x0, x1, z0, z1, alto}` (bordes de
   casilla) que `altura()` siempre cuenta. Con el salto se suben 0.95 de
@@ -76,6 +78,20 @@ personajes de otros juegos.
 - `estacion.js`: balcón en la sala central, cubierta en el puente de mando,
   galería en observación, pila de cajas en el almacén, litera en camarotes y
   cajas en el hangar, cada uno con legionarios o trasgos.
+
+## 4. Mapas y selector
+
+- `src/mundo/mapas/index.js` lista los 6 mapas. Los 5 nuevos (muelle, tuneles,
+  cuadrilatero, anillo, salon) son diseños propios inspirados en la estructura de
+  mapas clásicos; cada uno puede llevar `colores` (tinte) y luces con `alcance`.
+- "Jugar" abre el selector (`menu.js`, planos en `miniatura.js`). `cargarMapa()` en
+  `main.js` cambia el mapa sin recargar la página. El servidor sigue usando la estación.
+- `navegacion.js` tiene dos campos de flujo: quien vuela va recto y quien anda rodea
+  tarimas y sube por las escaleras.
+
+- **Salud y escudo**: datos en `src/entidades/curas.js`, letras `h H a A` en el mapa,
+  dibujos en `tools/curas.mjs`. El escudo (0 a 100) recibe el daño antes que la salud.
+  Todos los mapas llevan todas las armas, munición y curas: `prueba:mapas` lo exige.
 
 ## Probado
 

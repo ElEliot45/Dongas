@@ -7,6 +7,7 @@ npm install
 npm run dev       # juego en http://localhost:5173
 npm run assets    # regenera los PNG de public/assets
 npm run build     # versión de producción en dist/
+npm run prueba:mapas  # comprueba que los mapas se pueden recorrer enteros
 ```
 
 Controles: `WASD` moverse · `Shift` correr · `Espacio` saltar · ratón mirar · click disparar · click derecho ataque especial ·
@@ -24,12 +25,13 @@ Dongas/
 │  └─ prueba.mjs                Prueba automática de la red (npm run prueba:red)
 ├─ tools/                       Scripts de Node (no forman parte del juego)
 │  ├─ generar-assets.mjs        Dibuja todas las texturas/sprites → public/assets
-│  ├─ enemigos.mjs              Legionario y Trasgo
+│  ├─ enemigos.mjs              Los 4 enemigos (modelos 3D, como las armas)
+│  ├─ curas.mjs                 Salud (carne verde) y escudos (frasco y jarra)
 │  ├─ arsenal.mjs               Las 5 armas (modeladas en 3D con lib/escena3d.mjs, sostenidas por tentáculos), objetos, efectos
 │  └─ lib/                      raster.mjs (dibujo + PNG), sombreado.mjs (esfera, cilindro…)
 ├─ public/assets/               Assets servidos tal cual (reemplázalos por arte propio)
 │  ├─ texturas/                 pared, pared_panel(+emisivo), piso, techo(+emisivo), ventana
-│  ├─ sprites/                  centinela, bruto (5 cuadros de 64x64), plasma, objetos, explosión…
+│  ├─ sprites/                  centinela, bruto, legionario, trasgo (5 cuadros de 128x128), plasma, objetos, explosión…
 │  ├─ armas/                    blaster, escopeta, laser, lanzacohetes, espada (cuadros de 240x144, la espada 400x256; entran por la esquina derecha)
 │  └─ cielo/                    nebulosa (panorama), planeta
 └─ src/
@@ -41,7 +43,7 @@ Dongas/
    │  ├─ entrada.js             Teclado y ratón
    │  └─ audio.js               Efectos de sonido sintetizados (WebAudio)
    ├─ mundo/                    El nivel
-   │  ├─ mapas/estacion.js      Mapa 48x32: celdas, escaleras, puentes, luces
+   │  ├─ mapas/                 Los 6 mapas (celdas, escaleras, plataformas, luces) e index.js
    │  ├─ nivel.js               Lógica: colisiones, alturas, línea de visión
    │  ├─ construir.js           Geometría visible: paredes, ventanas, piso, techo…
    │  ├─ ambiente.js            Espacio exterior, niebla y luz base
@@ -76,8 +78,9 @@ Dongas/
 
 ## Cómo extender
 
-- **Editar el mapa**: `src/mundo/mapas/estacion.js` (la leyenda está en el archivo).
-  Un mapa nuevo es otro archivo en `mapas/` importado en `main.js`.
+- **Editar el mapa**: `src/mundo/mapas/` (la leyenda está en `estacion.js`).
+  Un mapa nuevo es otro archivo ahí, añadido a `mapas/index.js`: sale solo en el menú.
+  Compruébalo con `npm run prueba:mapas`.
 - **Balancear armas**: números en `src/armas/definiciones.js`. Objetos en el mapa: letras
   `E L R X` (armas) y `c p k` (munición).
 - **Enemigos del mapa**: `d` centinela, `b` bruto, `m` legionario (ráfagas), `g` trasgo

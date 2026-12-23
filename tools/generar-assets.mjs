@@ -7,9 +7,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Raster, fbm, rng, mezclar, escalar, clamp } from './lib/raster.mjs';
-import { normalizar, esfera, cilindro } from './lib/sombreado.mjs';
+import { normalizar } from './lib/sombreado.mjs';
 import { generarArsenal } from './arsenal.mjs';
 import { generarEnemigos } from './enemigos.mjs';
+import { generarCuras } from './curas.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'assets');
 
@@ -255,160 +256,8 @@ function texturaPlaneta() {
 }
 
 // =====================================================================
-//  ENEMIGOS  (hojas de 5 cuadros de 64x64)
-//  Cuadros: 0-1 movimiento, 2 ataque, 3 dolor, 4 muerto
+//  PROYECTILES
 // =====================================================================
-const CONTORNO = [10, 10, 16];
-
-function centinela(r, ox, f) {
-  const muerto = f === 4;
-  const cx = ox + 32, cy = (muerto ? 47 : 27) + (f === 1 ? -1 : 0), R = 16;
-
-  if (!muerto) {
-    // llama del propulsor
-    const largo = f === 1 ? 13 : 9;
-    r.poligono([[cx - 5, cy + R - 3], [cx + 5, cy + R - 3], [cx, cy + R - 3 + largo]], [90, 200, 255]);
-    r.poligono([[cx - 2, cy + R - 3], [cx + 2, cy + R - 3], [cx, cy + R - 3 + largo * 0.6]], [235, 250, 255]);
-    // aletas laterales
-    for (const s of [-1, 1]) {
-      const x0 = s < 0 ? cx - R - 6 : cx + R - 1;
-      r.rect(x0, cy - 4, 7, 10, [58, 62, 76]);
-      r.rect(x0, cy - 4, 7, 1, [130, 136, 150]);
-      r.rect(x0, cy + 5, 7, 1, [30, 32, 40]);
-      r.rect(x0 + (s < 0 ? 1 : 4), cy - 1, 2, 4, [255, 130, 60]);
-    }
-    // antena
-    r.linea(cx + 6, cy - R + 2, cx + 11, cy - R - 7, [120, 126, 140]);
-    r.rect(cx + 10, cy - R - 9, 3, 3, [255, 60, 60]);
-  } else {
-    r.rect(cx + R + 2, 58, 8, 4, [58, 62, 76]); // aleta arrancada
-  }
-
-  // cuerpo esférico con bandas
-  r.disco(cx, cy, R, esfera([30, 34, 46], [168, 176, 194], 90, (c, nx, ny) =>
-    Math.abs(ny + 0.38) < 0.06 || Math.abs(ny - 0.5) < 0.06 ? escalar(c, 0.55) : c));
-
-  if (!muerto) {
-    // ojo
-    r.disco(cx, cy + 1, 8, [18, 10, 14]);
-    const [centro, borde] = f === 2 ? [[255, 245, 170], [255, 160, 50]]
-      : f === 3 ? [[255, 255, 255], [255, 150, 150]]
-      : [[255, 140, 100], [200, 30, 40]];
-    r.disco(cx, cy + 1, f === 3 ? 3 : 6, (nx, ny) => [...mezclar(centro, borde, Math.hypot(nx, ny)), 255]);
-    r.rect(cx - 3, cy - 2, 2, 2, [255, 255, 255]);
-  } else {
-    r.disco(cx, cy + 1, 6, [34, 26, 28]);
-    for (const [a, b, c, d] of [[-9, -11, -2, 0], [-2, 0, -5, 9], [4, -13, 9, -3], [9, -3, 6, 4]]) {
-      r.linea(cx + a, cy + b, cx + c, cy + d, [14, 14, 18]);
-    }
-    r.tenir([ox, 0, 64, 64], [24, 24, 30], 0.35);
-    for (const [x, y] of [[-12, -6], [14, -10], [3, -18]]) r.rect(cx + x, cy + y, 2, 2, [255, 220, 90]); // chispas
-  }
-
-  if (f === 3) r.tenir([ox, 0, 64, 64], [255, 255, 255], 0.4);
-  r.contorno(CONTORNO, [ox, 0, 64, 64]);
-
-  if (f === 2) {
-    // destello al disparar (encima del contorno)
-    for (let a = 0; a < 8; a++) {
-      const ang = (a * Math.PI) / 4;
-      r.linea(cx + Math.cos(ang) * 9, cy + 1 + Math.sin(ang) * 9, cx + Math.cos(ang) * 15, cy + 1 + Math.sin(ang) * 15, [255, 220, 120]);
-    }
-  }
-}
-
-function bruto(r, ox, f) {
-  const cx = ox + 32;
-  const PIEL_CL = [176, 124, 196], PIEL_OSC = [62, 34, 82];
-  const ARMA = [98, 106, 120], ARMA_OSC = [44, 48, 58];
-  const OJO = [150, 255, 120], GARRA = [235, 228, 200];
-  const piel = (x0, x1) => (x) => cilindro(x0, x1, mezclar(PIEL_OSC, PIEL_CL, 0.55), 0.55, 1.25)(x);
-  const metal = (x0, x1) => (x) => cilindro(x0, x1, ARMA, 0.5, 1.4)(x);
-  const zona = [ox, 0, 64, 64];
-
-  if (f === 4) {
-    // muerto: tendido en el suelo
-    r.elipse(cx, 59, 27, 4, [52, 130, 40]);
-    r.elipse(cx - 2, 54, 20, 6, esfera(PIEL_OSC, PIEL_CL, 30));
-    r.elipse(cx - 4, 51, 9, 4, esfera(ARMA_OSC, [160, 168, 182], 60));
-    r.disco(cx - 22, 54, 5, esfera(PIEL_OSC, PIEL_CL, 30));
-    r.rect(cx - 24, 53, 2, 1, [40, 60, 40]);
-    r.rect(cx + 14, 50, 10, 4, PIEL_OSC);
-    for (let i = 0; i < 3; i++) r.linea(cx + 24, 50 + i * 2, cx + 27, 49 + i * 2, GARRA);
-    r.elipse(cx + 20, 59, 5, 3, esfera(ARMA_OSC, [160, 168, 182], 60));
-    r.contorno(CONTORNO, zona);
-    return;
-  }
-
-  const ataque = f === 2;
-  const zancada = f === 1 ? -1 : 1;
-
-  // piernas
-  for (const s of [-1, 1]) {
-    const lx = cx + (s < 0 ? -12 : 3);
-    const lev = s * zancada > 0 && !ataque ? 3 : 0;
-    r.sombrear(lx, 40 - lev, 9, 12, piel(lx, lx + 9));
-    r.sombrear(lx, 50 - lev, 9, 8, metal(lx, lx + 9));
-    r.rect(lx + 2, 50 - lev, 5, 2, [170, 178, 192]);
-    r.rect(lx - 1, 58 - lev, 11, 4, ARMA_OSC);
-    r.rect(lx - 1, 58 - lev, 11, 1, [90, 96, 110]);
-  }
-
-  // torso (trapecio)
-  r.poligono([[cx - 17, 18], [cx + 17, 18], [cx + 11, 43], [cx - 11, 43]], piel(cx - 17, cx + 17));
-  for (const y of [37, 40]) r.rect(cx - 7, y, 14, 1, PIEL_OSC);
-  // peto
-  r.poligono([[cx - 11, 21], [cx + 11, 21], [cx + 8, 35], [cx - 8, 35]], metal(cx - 11, cx + 11));
-  r.rect(cx - 11, 21, 22, 1, [176, 184, 198]);
-  r.disco(cx, 27, 2.6, OJO);
-  // cinturón
-  r.rect(cx - 12, 41, 24, 3, ARMA_OSC);
-  r.rect(cx - 2, 41, 4, 3, OJO);
-
-  // cabeza con casco
-  r.disco(cx, 13, 6.5, esfera(PIEL_OSC, PIEL_CL, 30, (c, nx, ny) => (ny < -0.1 ? escalar(mezclar(c, ARMA, 0.7), 1.1) : c)));
-  r.rect(cx - 1, 4, 2, 4, [160, 168, 182]);
-  r.rect(cx - 4, 12, 3, 1, OJO);
-  r.rect(cx + 2, 12, 3, 1, OJO);
-  if (ataque) {
-    r.rect(cx - 3, 15, 6, 4, [130, 20, 34]);
-    for (const x of [-3, -1, 1]) { r.set(cx + x, 15, [255, 255, 240]); r.set(cx + x + 1, 18, [255, 255, 240]); }
-  } else {
-    r.rect(cx - 3, 16, 6, 2, [44, 16, 30]);
-    for (const x of [-2, 0, 2]) r.set(cx + x, 16, [255, 255, 240]);
-  }
-
-  // brazos
-  for (const s of [-1, 1]) {
-    const ax = s < 0 ? cx - 27 : cx + 19;
-    if (ataque) {
-      r.sombrear(ax, 8, 8, 16, piel(ax, ax + 8));
-      r.sombrear(ax - 1, 2, 10, 8, metal(ax - 1, ax + 9));
-      for (let i = 0; i < 3; i++) r.linea(ax + 1 + i * 3, 2, ax + i * 3 + (s < 0 ? 0 : 2), -1, GARRA);
-    } else {
-      const sw = s * zancada * 3;
-      r.sombrear(ax, 24 + sw, 8, 14, piel(ax, ax + 8));
-      r.sombrear(ax - 1, 36 + sw, 10, 9, metal(ax - 1, ax + 9));
-      for (let i = 0; i < 3; i++) r.linea(ax + i * 3 + 1, 45 + sw, ax + i * 3 + 1, 49 + sw, GARRA);
-    }
-  }
-  // hombreras con púas
-  for (const s of [-1, 1]) {
-    const hx = cx + s * 19;
-    r.poligono([[hx - 2, 17], [hx + 2, 17], [hx + s * 2, 10]], [170, 178, 192]);
-    r.elipse(hx, 21, 7.5, 5, esfera(ARMA_OSC, [170, 178, 192], 60));
-  }
-
-  if (f === 3) r.tenir(zona, [255, 236, 236], 0.45);
-  r.contorno(CONTORNO, zona);
-}
-
-function hoja(cuadros, dibujar) {
-  const r = new Raster(64 * cuadros, 64);
-  for (let f = 0; f < cuadros; f++) dibujar(r, f * 64, f);
-  return r;
-}
-
 function plasma(centro, borde) {
   const r = new Raster(16, 16);
   r.filtrar((_, x, y) => {
@@ -435,10 +284,9 @@ guardar('texturas/ventana.png', texturaVentana());
 guardar('cielo/nebulosa.png', texturaNebulosa());
 guardar('cielo/planeta.png', texturaPlaneta());
 
-guardar('sprites/centinela.png', hoja(5, centinela));
-guardar('sprites/bruto.png', hoja(5, bruto));
-// Legionario y Trasgo: tools/enemigos.mjs
+// Centinela, Bruto, Legionario y Trasgo: tools/enemigos.mjs
 generarEnemigos(guardar);
+generarCuras(guardar); // salud y escudo: tools/curas.mjs
 guardar('sprites/plasma_azul.png', plasma([255, 255, 255], [60, 190, 255]));
 guardar('sprites/plasma_rojo.png', plasma([255, 250, 200], [255, 60, 40]));
 

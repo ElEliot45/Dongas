@@ -27,6 +27,7 @@ import { Hud } from './ui/hud.js';
 import { Menu } from './ui/menu.js';
 import { crearCamaraMenu } from './ui/camaraMenu.js';
 import { iniciarMultijugador } from './red/multijugador.js';
+import { MAPAS } from './mundo/mapas/index.js';
 import estacion from './mundo/mapas/estacion.js';
 
 async function iniciar() {
@@ -42,18 +43,16 @@ async function iniciar() {
   const camara = new THREE.PerspectiveCamera(CONFIG.fov, innerWidth / innerHeight, CONFIG.cerca, CONFIG.lejos);
   escena.add(camara); // necesario para que la luz del arma (hija de la cámara) exista
 
-  const nivel = new Nivel(estacion);
-  crearAmbiente(escena, assets, nivel);
-  construirNivel(nivel, assets, escena);
+  // Lo que depende del mapa; lo rellena cargarMapa(). La estación es el fondo del menú.
+  let nivel = new Nivel(estacion);
+  let mundo, flujo, objetos, enemigos;
+  const cielo = crearAmbiente(escena, assets);
 
   const hud = new Hud(ORDEN.map((id) => ({ id, ...ARMAS[id] })), assets.iconos);
   const entrada = new Entrada();
   const jugador = new Jugador(camara, renderer.domElement, nivel);
-  const flujo = new CampoDeFlujo(nivel);
   const proyectiles = new Proyectiles(escena, assets);
   const explosiones = new Explosiones(escena, assets.sprites.explosion);
-  const objetos = new Objetos(nivel.objetos, assets.sprites.objetos, escena);
-  const enemigos = nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, escena));
 
   // Armas: una instancia de cada una; el inventario decide cuáles tienes
   const armas = {
@@ -76,7 +75,8 @@ async function iniciar() {
 
   // Todo lo que los sistemas necesitan unos de otros
   const ctx = {
-    nivel, jugador, camara, flujo, proyectiles, explosiones, enemigos, sfx, hud, inventario,
+    jugador, camara, proyectiles, explosiones, sfx, hud, inventario,
+    nivel: null, flujo: null, enemigos: [], // los pone cargarMapa()
     luzArma: inventario.luz,
     /** Lo llama cada arma al disparar: (id, { origen, direccion, ... }). Para el multijugador. */
     alDisparar: null,
@@ -91,13 +91,36 @@ async function iniciar() {
     },
   };
 
+  /** Quita el mapa actual y pone otro: geometría, objetos, enemigos y jugador en su inicio. */
+  function cargarMapa(datos) {
+    if (mundo) {
+      mundo.removeFromParent();
+      mundo.traverse((o) => { // las texturas son compartidas: esas no se liberan
+        o.geometry?.dispose();
+        for (const m of [o.material ?? []].flat()) m.dispose();
+        if (o.isInstancedMesh) o.dispose();
+      });
+    }
+    nivel = new Nivel(datos);
+    mundo = new THREE.Group();
+    escena.add(mundo);
+    construirNivel(nivel, assets, mundo);
+    cielo.position.set(nivel.ancho / 2, 0, nivel.alto / 2);
+    flujo = new CampoDeFlujo(nivel);
+    objetos = new Objetos(nivel.objetos, assets.sprites, mundo);
+    enemigos = nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, mundo));
+    jugador.colocar(nivel.inicio);
+    Object.assign(ctx, { nivel, flujo, enemigos });
+  }
+  cargarMapa(estacion);
+
   function terminar(final) {
     estado = final;
     jugador.controles.unlock();
     if (final === 'victoria') {
-      hud.mostrarPantalla('SECTOR DESPEJADO', `${estacion.nombre} está a salvo.`, 'Click para volver al menú');
+      hud.mostrarPantalla('SECTOR DESPEJADO', `${nivel.datos.nombre}: no queda ni un hostil.`, 'Click para volver al menú');
     } else {
-      hud.mostrarPantalla('HAS MUERTO', `Quedaban ${vivos()} hostiles a bordo.`, 'Click para volver al menú');
+      hud.mostrarPantalla('HAS MUERTO', `${nivel.datos.nombre}: quedaban ${vivos()} hostiles.`, 'Click para volver al menú');
     }
   }
 
@@ -106,7 +129,9 @@ async function iniciar() {
   const volverAlMenu = () => location.assign(location.pathname);
   const menu = new Menu({
     lugar: estacion.nombre,
-    jugar() {
+    mapas: red ? null : MAPAS, // en una sala el mapa lo pone el servidor
+    jugar(mapa) {
+      if (mapa && mapa !== nivel.datos) cargarMapa(mapa);
       iniciarAudio();
       jugador.controles.lock(); // el juego empieza al recibir 'lock'
     },
@@ -157,7 +182,7 @@ async function iniciar() {
   // Solo en `npm run dev`: acceso desde la consola para depurar (window.juego)
   if (import.meta.env.DEV) {
     window.juego = {
-      ctx, entrada, armas, inventario, THREE, red,
+      ctx, entrada, armas, inventario, THREE, red, cargarMapa, MAPAS,
       get estado() { return estado; },
       /** Juega sin bloquear el ratón (útil para pruebas automáticas). */
       jugarSinRaton: empezar,
@@ -185,8 +210,10 @@ async function iniciar() {
 
     red?.actualizar(dt); // también en pausa: los demás siguen jugando
     // en el menú se ve la estación desde otra cámara
-    const vista = estado === 'menu' ? vistaMenu.camara : camara;
-    if (estado === 'menu') vistaMenu.actualizar(t / 1000);
+    // (está puesta para la estación; si ya se cargó otro mapa, vale la del jugador)
+    const enMenu = estado === 'menu' && nivel.datos === estacion;
+    const vista = enMenu ? vistaMenu.camara : camara;
+    if (enMenu) vistaMenu.actualizar(t / 1000);
     for (const e of enemigos) e.sprite.mirarA(vista);
 
     // el HUD cambia de hoja cuando el inventario cambia de arma (con el arma abajo)
@@ -204,6 +231,7 @@ async function iniciar() {
     }
     hud.actualizar(dt, {
       vida: jugador.vida,
+      escudo: jugador.escudo,
       municion: inventario.lecturaMunicion,
       ranuras: { actual: inventario.pendiente ?? inventario.actual, tiene: inventario.tiene },
       enemigos: vivos(),

@@ -21,7 +21,8 @@ export const CONFIG = {
     velocidadCorrer: 5.2,
     alturaSalto: 0.7,   // no alcanza la pasarela (1.25): para subir hace falta la escalera
     margenSalto: 0.12,  // segundos de tolerancia al pulsar un poco antes o después
-    vida: 100,
+    vida: 100,          // al empezar; también es el máximo
+    escudoMaximo: 100,  // empieza en 0 y recibe el daño antes que la salud
   },
 
   // Ambiente espacial

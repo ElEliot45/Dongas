@@ -3,8 +3,10 @@
 import * as THREE from 'three/webgpu';
 import { CONFIG } from '../config.js';
 
-export function crearAmbiente(escena, assets, nivel) {
-  const centro = new THREE.Vector3(nivel.ancho / 2, 0, nivel.alto / 2);
+/** Devuelve el cielo: un grupo que hay que centrar en el mapa que se juegue. */
+export function crearAmbiente(escena, assets) {
+  const cielo = new THREE.Group();
+  escena.add(cielo);
 
   // Fondo: panorama equirectangular de nebulosa
   const nebulosa = assets.cielo.nebulosa;
@@ -17,7 +19,7 @@ export function crearAmbiente(escena, assets, nivel) {
   const col = new Float32Array(n * 3);
   const v = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
-    v.randomDirection().multiplyScalar(450).add(centro);
+    v.randomDirection().multiplyScalar(450);
     pos.set([v.x, v.y, v.z], i * 3);
     const b = 0.4 + Math.random() * 0.6;
     const tinte = Math.random();
@@ -27,16 +29,16 @@ export function crearAmbiente(escena, assets, nivel) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const estrellas = new THREE.Points(geo, new THREE.PointsMaterial({ vertexColors: true, fog: false }));
-  escena.add(estrellas);
+  cielo.add(estrellas);
 
   // Planeta gigante (visible por las ventanas del oeste y del sur)
   const planeta = new THREE.Mesh(
     new THREE.PlaneGeometry(220, 220),
     new THREE.MeshBasicMaterial({ map: assets.cielo.planeta, transparent: true, fog: false, depthWrite: false }),
   );
-  planeta.position.copy(centro).add(new THREE.Vector3(-300, 40, 160));
-  planeta.lookAt(centro);
-  escena.add(planeta);
+  planeta.position.set(-300, 40, 160);
+  planeta.lookAt(0, 0, 0);
+  cielo.add(planeta);
 
   // Niebla oscura: da profundidad y esconde lo lejano
   const { color, cerca, lejos } = CONFIG.niebla;
@@ -44,4 +46,5 @@ export function crearAmbiente(escena, assets, nivel) {
 
   // Luz base fría para que nada quede negro del todo
   escena.add(new THREE.HemisphereLight(0x9fb4ff, 0x1a1c24, 1.1));
+  return cielo;
 }

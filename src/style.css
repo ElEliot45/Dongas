@@ -101,6 +101,10 @@ canvas {
   opacity: 0;
 }
 
+#hud .danio.azul {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(50, 140, 255, 0.6));
+}
+
 /* ---------- Barra de estado ---------- */
 #hud .barra {
   position: absolute;
@@ -140,6 +144,16 @@ canvas {
 #hud .valor.critico {
   color: var(--rojo);
   animation: parpadeo 0.6s steps(2) infinite;
+}
+
+#hud .valor.escudo {
+  color: #5cb4ff;
+  text-shadow: 0 0 8px rgba(60, 150, 255, 0.6);
+}
+
+#hud .valor.vacio {
+  color: #4a5670;
+  text-shadow: none;
 }
 
 #hud .municion {

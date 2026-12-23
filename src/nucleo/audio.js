@@ -167,6 +167,17 @@ export const sfx = {
     tono({ tipo: 'square', desde: esArma ? 780 : 1050, dur: 0.08, vol: 0.15, retardo: 0.07 });
     if (esArma) tono({ tipo: 'square', desde: 1040, dur: 0.12, vol: 0.15, retardo: 0.15 });
   },
+  /** Salud: un sorbo viscoso. Escudo: burbujas y un tintineo. */
+  curar(que) {
+    if (que === 'vida') {
+      ruido({ dur: 0.16, vol: 0.22, desde: 500, hasta: 1400 });
+      tono({ tipo: 'sine', desde: 180, hasta: 420, dur: 0.18, vol: 0.25 });
+      tono({ tipo: 'sine', desde: 260, hasta: 560, dur: 0.16, vol: 0.2, retardo: 0.12 });
+    } else {
+      for (let i = 0; i < 3; i++) tono({ tipo: 'sine', desde: 520 + i * 220, hasta: 900 + i * 260, dur: 0.1, vol: 0.18, retardo: i * 0.06 });
+      tono({ tipo: 'triangle', desde: 1500, dur: 0.3, vol: 0.12, retardo: 0.18 });
+    }
+  },
   rafaga(v = 1) {
     ruido({ dur: 0.07, vol: 0.3 * v, desde: 5000, hasta: 900 });
     tono({ tipo: 'square', desde: 260, hasta: 90, dur: 0.06, vol: 0.12 * v });

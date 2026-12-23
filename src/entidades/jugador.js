@@ -14,6 +14,7 @@ export class Jugador {
     this.camara = camara;
     this.controles = new PointerLockControls(camara, elemento);
     this.vida = J.vida;
+    this.escudo = 0;
     this.suelo = 0;     // altura lógica del suelo (decide qué puedes pisar)
     this.pies = 0;      // altura visual de los pies (suavizada)
     this.vy = 0;
@@ -24,9 +25,13 @@ export class Jugador {
     this.fase = 0;      // para el balanceo al caminar
     this.balanceo = 0;  // 0..1, cuánto se está moviendo
 
-    const { x, z, angulo } = nivel.inicio;
-    camara.position.set(x, J.alturaOjos, z);
-    camara.rotation.set(0, angulo, 0);
+    this.colocar(nivel.inicio);
+  }
+
+  /** Lo pone en el inicio de un mapa. */
+  colocar({ x, z, angulo }) {
+    this.camara.position.set(x, J.alturaOjos, z);
+    this.camara.rotation.set(0, angulo, 0);
   }
 
   get pos() { return this.camara.position; }
@@ -44,10 +49,21 @@ export class Jugador {
     this.embestida = { x: dir.x / l, z: dir.z / l, velocidad: distancia / duracion, queda: duracion };
   }
 
+  /** Suma salud o escudo sin pasarse del máximo. Devuelve false si ya estaba lleno. */
+  recuperar(que, puntos) {
+    const maximo = que === 'vida' ? J.vida : J.escudoMaximo;
+    if (!this.vivo || this[que] >= maximo) return false;
+    this[que] = Math.min(maximo, this[que] + puntos);
+    return true;
+  }
+
   herir(danio, ctx) {
     if (!this.vivo || danio <= 0) return;
-    this.vida = Math.max(0, this.vida - danio);
-    ctx.hud.recibirDanio();
+    // el escudo se gasta primero; solo lo que sobra llega a la salud
+    const parado = Math.min(this.escudo, danio);
+    this.escudo -= parado;
+    this.vida = Math.max(0, this.vida - (danio - parado));
+    ctx.hud.recibirDanio(parado === danio);
     ctx.sfx.dolorJugador();
     if (!this.vivo) ctx.alMorirJugador();
   }

@@ -224,15 +224,17 @@ export class Enemigo {
     const { jugador, nivel, flujo } = ctx;
     const t = this.tipo;
     if (t.apostado) return this.moverApostado(dt, ctx);
-    const mismaAltura = t.vuela || Math.abs(jugador.suelo - this.suelo) < 0.3;
+    // en línea recta solo si no hay una tarima en medio
+    const directo = this.ve && (t.vuela || (Math.abs(jugador.suelo - this.suelo) < 0.3
+      && nivel.pasoLibre(this.pos.x, this.pos.z, jugador.pos.x, jugador.pos.z, this.suelo)));
 
     // ¿hacia dónde? directo si lo ve, si no siguiendo el campo de flujo
     let ox, oz;
-    if (this.ve && mismaAltura) {
+    if (directo) {
       ox = jugador.pos.x;
       oz = jugador.pos.z;
     } else {
-      const sig = flujo.siguiente(this.pos.x, this.pos.z);
+      const sig = flujo.siguiente(this.pos.x, this.pos.z, t.vuela);
       if (!sig) return;
       ox = sig.x;
       oz = sig.z;
