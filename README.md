@@ -11,7 +11,8 @@ npm run prueba:mapas  # comprueba que los mapas se pueden recorrer enteros
 ```
 
 Controles: `WASD` moverse · `Shift` correr · `Espacio` saltar · ratón mirar · click disparar · click derecho ataque especial ·
-`1`–`5` o rueda cambiar de arma · `Esc` pausa.
+`1`–`5` o rueda cambiar de arma · `Esc` pausa ·
+`F6` guardar y `F9` cargar (campaña).
 
 ## Estructura
 

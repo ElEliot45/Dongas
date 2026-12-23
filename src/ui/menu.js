@@ -17,11 +17,14 @@ const CONTROLES = [
   [['1', '–', '5'], 'Elegir arma'],
   [['Rueda'], 'Cambiar de arma'],
   [['Tab'], 'Tabla de puntos (multijugador)'],
+  [['F6'], 'Guardar (campaña)'],
+  [['F9'], 'Cargar lo guardado (campaña)'],
   [['Esc'], 'Pausa'],
 ];
 
 const PANELES = {
   principal: `
+    <button data-accion="continuar" class="partida">Continuar campaña <small></small></button>
     <button data-panel="campana">Campaña</button>
     <button data-accion="jugar">Jugar</button>
     <button data-panel="multijugador" ${CONFIG.multijugador ? '' : 'disabled'}>
@@ -32,6 +35,10 @@ const PANELES = {
   pausa: `
     <h2>Pausa</h2>
     <button data-accion="jugar">Continuar</button>
+    <button data-accion="guardar" class="partida">Guardar partida</button>
+    <button data-cargar="rapida" class="partida">Cargar <small></small></button>
+    <button data-cargar="auto" class="partida">Cargar <small></small></button>
+    <button data-accion="reiniciar" class="partida">Reiniciar nivel</button>
     <button data-panel="controles">Controles</button>
     <button data-accion="salir">Salir al menú</button>`,
 
@@ -79,13 +86,17 @@ export class Menu {
    * @param op.desbloqueados  () → cuántos niveles se pueden jugar
    * @param op.jugarNivel    (n) empezar el nivel n de la campaña
    * @param op.jugar         (mapa?) empezar en ese mapa, o continuar la partida
+   * @param op.continuar     seguir la partida guardada más reciente
+   * @param op.guardar, op.reiniciar  desde la pausa, en la campaña
+   * @param op.cargar        (ranura) 'rapida' | 'auto'
+   * @param op.partidas      () → { enCampana, continuar, rapida, auto }: los tres últimos, su descripción o null
    * @param op.salir         abandonar la partida
    * @param op.copiar        copiar el enlace de la sala
    * @param op.multijugador  ({ sala, modo?, mapa?, nombre, color }) → entrar a una sala
    */
-  constructor({ lugar, mapas, campana, desbloqueados, jugarNivel, jugar, salir, copiar, multijugador }) {
-    this.acciones = { jugar, salir, copiar };
-    Object.assign(this, { desbloqueados, jugarNivel });
+  constructor({ lugar, mapas, campana, desbloqueados, jugarNivel, jugar, continuar, guardar, cargar, reiniciar, partidas, salir, copiar, multijugador }) {
+    this.acciones = { jugar, continuar, guardar, reiniciar, salir, copiar };
+    Object.assign(this, { desbloqueados, jugarNivel, cargar, partidas });
     this.modo = null; // modo de la sala que se está creando, mientras eliges su mapa
     this.mapas = mapas;
     this.multijugador = multijugador;
@@ -106,6 +117,7 @@ export class Menu {
       this.el.querySelector('[data-id=mapas] .mapas').append(...mapas.map((m, i) => this.tarjeta(m, i)));
     } else {
       this.el.querySelector('[data-panel=campana]').remove();
+      this.el.querySelectorAll('.partida').forEach((b) => b.remove());
       this.el.querySelector('[data-panel=multijugador]').outerHTML =
         '<button data-accion="copiar">Copiar enlace de la sala</button><button data-accion="salir">Salir de la sala</button>';
     }
@@ -169,8 +181,9 @@ export class Menu {
 
   alClick(boton) {
     if (!boton) return;
-    const { accion, panel, crear, mapa, nivel } = boton.dataset;
+    const { accion, panel, crear, mapa, nivel, cargar } = boton.dataset;
     if (nivel) this.jugarNivel(Number(nivel));
+    else if (cargar) this.cargar(cargar);
     else if (mapa && this.modo) {
       this.entrarASala({ sala: 'crear', modo: this.modo, mapa: this.mapas[mapa].id });
     } else if (mapa) {
@@ -208,8 +221,20 @@ export class Menu {
     this.el.querySelector('.aviso').textContent = texto;
   }
 
+  /** Enseña los botones de guardar y cargar que tocan ahora. */
+  ponerPartidas() {
+    const p = this.partidas();
+    for (const b of this.el.querySelectorAll('.partida')) {
+      const { accion, cargar } = b.dataset;
+      const detalle = p[cargar ?? accion]; // guardar y reiniciar no llevan
+      b.hidden = b.disabled = accion === 'continuar' ? !detalle : !p.enCampana || (cargar && !detalle);
+      if (detalle) b.querySelector('small').textContent = detalle;
+    }
+  }
+
   abrir(panel) {
     this.panel = panel;
+    this.ponerPartidas();
     if (panel === 'campana') {
       const n = this.desbloqueados();
       this.el.querySelectorAll('[data-nivel]').forEach((b, i) => (b.disabled = i >= n));

@@ -95,14 +95,27 @@ export class Mecanismos {
     ctx.hud.aviso(`Necesitas la ${LLAVES[p.llave].nombre.toLowerCase()}`);
   }
 
-  subir(o, dt, ctx) {
-    o.t = Math.min(1, o.t + dt / DURACION);
+  /** Pone la hoja a su altura según `t`. Devuelve true si con eso acaba de dejar pasar. */
+  colocarHoja(o, ctx) {
     o.hoja.position.y = o.p.base + ALTO_PUERTA / 2 + o.t * o.t * (3 - 2 * o.t) * ALTO_PUERTA;
     if (o.t === 1) o.hoja.visible = false; // quedó dentro del dintel
-    if (o.t < PASO_LIBRE || o.p.abierta) return;
+    if (o.t < PASO_LIBRE || o.p.abierta) return false;
     this.nivel.abrirPuerta(o.p);
     ctx.flujoDe().refrescar(o.p.celdas);
-    if (!o.p.alTomar) return;
+    return true;
+  }
+
+  /** Puertas de una partida guardada. Las que iban a medias siguen subiendo: al dejar pasar despiertan a los de la trampa. */
+  restaurar(puertas, ctx) {
+    puertas.forEach((guardada, i) => {
+      Object.assign(this.puertas[i], guardada);
+      this.colocarHoja(this.puertas[i], ctx);
+    });
+  }
+
+  subir(o, dt, ctx) {
+    o.t = Math.min(1, o.t + dt / DURACION);
+    if (!this.colocarHoja(o, ctx) || !o.p.alTomar) return;
     const x = (o.p.x0 + o.p.x1) / 2, z = (o.p.z0 + o.p.z1) / 2;
     for (const e of ctx.enemigos) if (e.vivo && Math.hypot(e.pos.x - x, e.pos.z - z) < 4) e.despertar(ctx);
   }

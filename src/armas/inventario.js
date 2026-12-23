@@ -148,9 +148,9 @@ export class Inventario {
     this.t = 0;
   }
 
-  /** Copia de lo que llevas, para el siguiente nivel de la campaña. */
+  /** Copia de lo que llevas, para el siguiente nivel de la campaña o una partida guardada. */
   get equipo() {
-    return { tiene: [...this.tiene], municion: { ...this.municion }, actual: this.actual };
+    return { tiene: [...this.tiene], municion: { ...this.municion }, actual: this.pendiente ?? this.actual };
   }
 
   /** Pone un `equipo` guardado (después de reiniciar). */

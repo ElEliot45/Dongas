@@ -73,6 +73,7 @@ export class Objetos {
       sfx.llave();
       hud.aviso(`¡${LLAVES[id].nombre}!`);
       ctx.mecanismos.alTomar(id, ctx);
+      ctx.alTomarLlave();
       return;
     }
     if (tipo === 'cura') {

@@ -19,8 +19,17 @@ El anillo y Cuadrilátero son arenas abiertas: con llaves no ganan nada.
 - `mecanismos.js`: animación y reglas. Con `alTomar` la puerta parece pared y se abre al
   coger esa llave: sirve para trampas (despierta a los de dentro) y para atajos.
 - `CampoDeFlujo.refrescar()`: al abrir una puerta, los enemigos aprenden el paso nuevo.
-- `src/campana.js`: guarda en el navegador el equipo con que llegas a cada nivel. Al morir se
-  repite el nivel con ese equipo; al pasar, se entra con 50 de salud como mínimo.
+- `src/campana.js`: guarda en el navegador el equipo con que llegas a cada nivel (se entra con
+  50 de salud como mínimo) y las partidas guardadas.
+
+## Partidas guardadas
+- Dos ranuras: `auto` (al empezar el nivel y con cada llave) y `rapida` (`F6`, o en la pausa).
+  `F9` carga la rápida. Al morir, el click carga la más reciente; `A` el punto automático y
+  `R` reinicia el nivel. "Continuar campaña" en el menú abre la más reciente.
+- `src/partida.js`: `fotografiar(ctx)` y `restaurar(foto, ctx)`. Solo guarda lo que cambia; si
+  añades algo al nivel que cambie jugando (un interruptor, un jefe con fases), va también ahí.
+- La `huella` del mapa evita aplicar una foto a un nivel editado: se empieza desde el
+  principio con el equipo que traías. Las luces, colores y textos no cuentan.
 
 ## Hacer otro nivel
 1. Copia `refineria.js` y añádelo a `CAMPANA`.

@@ -35,7 +35,8 @@ import { indiceColor, leerPerfil } from './red/perfil.js';
 import { BAJAS_PARA_GANAR, NUEVA_RONDA_S, REAPARICION_S } from './red/protocolo.js';
 import { Mecanismos } from './mundo/mecanismos.js';
 import { CAMPANA, MAPAS } from './mundo/mapas/index.js';
-import { guardarNivel, leerCampana } from './campana.js';
+import { borrarPartida, guardarNivel, guardarPartida, hace, leerCampana, leerPartida, ranuraReciente } from './campana.js';
+import { fotografiar, restaurar } from './partida.js';
 import estacion from './mundo/mapas/estacion.js';
 
 async function iniciar() {
@@ -55,6 +56,7 @@ async function iniciar() {
   let nivel = new Nivel(estacion);
   let mundo, flujo, objetos, enemigos, mecanismos;
   let campana = null; // { n, guardado (equipo con que empezaste el nivel), tiempo } mientras la juegas
+  let porGuardar = null; // 'auto' | 'rapida': se guarda al acabar el frame, con todo ya movido
   const cielo = crearAmbiente(escena, assets);
 
   const hud = new Hud(ORDEN.map((id) => ({ id, ...ARMAS[id] })), assets.iconos);
@@ -176,7 +178,7 @@ async function iniciar() {
   // Todo lo que los sistemas necesitan unos de otros
   const ctx = {
     jugador, camara, proyectiles, explosiones, sangre, sfx, hud, inventario,
-    nivel: null, enemigos: [], companeros: [], mecanismos: null, llaves: new Set(), // los pone cargarMapa()
+    nivel: null, objetos: null, enemigos: [], companeros: [], mecanismos: null, llaves: new Set(), // los pone cargarMapa()
     luzArma: inventario.luz,
     /** Lo llama cada arma al disparar: (id, { origen, direccion, ... }). Para el multijugador. */
     alDisparar: null,
@@ -196,6 +198,7 @@ async function iniciar() {
       if (vivos() === 0 && !campana) terminar('victoria'); // en la campaña se gana llegando a la salida
     },
     alSalir() { terminar('victoria'); },
+    alTomarLlave() { porGuardar ??= 'auto'; },
     alMorirJugador() {
       terminar('muerto');
     },
@@ -228,13 +231,18 @@ async function iniciar() {
     enemigos = enSala ? [] : nivel.spawns.map((s) => new Enemigo(s.tipo, s.x, s.z, assets, mundo));
     mecanismos = new Mecanismos(nivel, assets, mundo);
     jugador.colocar(nivel.inicio);
-    Object.assign(ctx, { nivel, mecanismos, llaves: new Set(), enemigos: enSala ? red.blancos : enemigos, companeros: enSala ? red.companeros : [] });
+    Object.assign(ctx, { nivel, objetos, mecanismos, llaves: new Set(), enemigos: enSala ? red.blancos : enemigos, companeros: enSala ? red.companeros : [] });
   }
   cargarMapa(estacion);
 
-  /** Empieza (o repite) el nivel `n` de la campaña con el equipo guardado; sin él, el inicial. */
-  function empezarNivel(n, guardado) {
+  /**
+   * Empieza (o repite) el nivel `n` de la campaña con el equipo guardado; sin él, el inicial.
+   * @param anotar  guardarlo como punto automático (no, si es para cargar una partida encima)
+   */
+  function empezarNivel(n, guardado, anotar = true) {
     campana = { n, guardado, tiempo: 0 };
+    porGuardar = null;
+    if (anotar) guardarPartida('auto', { id: CAMPANA[n].id, guardado, tiempo: 0, foto: null });
     proyectiles.vaciar();
     inventario.reiniciar(ctx);
     if (guardado) inventario.equipar(guardado);
@@ -244,18 +252,61 @@ async function iniciar() {
     menu.lugar(`Campaña · Nivel ${n + 1}: ${CAMPANA[n].nombre}`);
   }
 
+  const nivelDe = (partida) => CAMPANA.findIndex((m) => m.id === partida?.id);
+
+  function guardar(ranura) {
+    const { guardado, tiempo } = campana;
+    const seRecordara = guardarPartida(ranura, { id: nivel.datos.id, guardado, tiempo, foto: fotografiar(ctx) });
+    if (ranura === 'rapida') hud.aviso(seRecordara ? 'Partida guardada' : 'Guardada solo hasta que cierres la pestaña');
+  }
+
+  /** Vuelve a la partida de esa ranura. Devuelve false si no hay ninguna que sirva. */
+  function cargar(ranura) {
+    const partida = leerPartida(ranura), n = nivelDe(partida);
+    if (n < 0) return false;
+    empezarNivel(n, partida.guardado, false);
+    if (!partida.foto) return true;
+    if (restaurar(partida.foto, ctx)) {
+      campana.tiempo = partida.tiempo;
+      hud.aviso('Partida cargada');
+    } else hud.aviso('El nivel cambió desde que guardaste: empiezas desde el principio');
+    return true;
+  }
+
+  /** "Guardado rápido, hace 5 min": para el menú y la pantalla de muerte. null si no hay. */
+  function describir(ranura) {
+    const partida = ranura && leerPartida(ranura);
+    if (nivelDe(partida) < 0) return null;
+    return `${ranura === 'rapida' ? 'Guardado rápido' : partida.foto ? 'Última llave' : 'Principio del nivel'}, ${hace(partida.ms)}`;
+  }
+
+  /** Carga desde un menú o la pantalla de muerte: hay que volver a capturar el ratón. */
+  function retomar(ranura) {
+    if (!cargar(ranura)) return;
+    iniciarAudio();
+    jugador.controles.lock();
+  }
+
+  function reiniciarNivel() {
+    empezarNivel(campana.n, campana.guardado);
+    jugador.controles.lock();
+  }
+
   let alSeguir = null; // qué hace el click en la pantalla final de un nivel de la campaña
   function terminarNivel(final) {
-    const { n, guardado, tiempo } = campana;
+    const { n, tiempo } = campana;
     if (final === 'muerto') {
-      hud.mostrarPantalla('HAS MUERTO', `${nivel.datos.nombre}: repites el nivel con el equipo que traías.`, 'Click para intentarlo otra vez');
-      alSeguir = () => empezarNivel(n, guardado);
+      const ranura = ranuraReciente();
+      const opciones = [ranura === 'rapida' && '<kbd>A</kbd> último punto automático', '<kbd>R</kbd> reiniciar el nivel'];
+      hud.mostrarPantalla('HAS MUERTO', `${nivel.datos.nombre}<br>${opciones.filter(Boolean).join(' · ')}`, `Click para seguir · ${describir(ranura)}`);
+      alSeguir = () => cargar(ranura);
       return;
     }
     sfx.nivelCompletado();
     const s = Math.floor(tiempo), total = nivel.spawns.length;
     const resumen = `Hostiles eliminados: ${total - vivos()} de ${total}<br>Tiempo: ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (n + 1 === CAMPANA.length) {
+      borrarPartida('auto'); // ya no hay nada que continuar
       hud.mostrarPantalla('CAMPAÑA COMPLETADA', resumen, 'Click para volver al menú');
       alSeguir = null;
       return;
@@ -263,6 +314,7 @@ async function iniciar() {
     // al menos media salud: si no, llegar muy herido dejaría atascado el siguiente
     const equipo = { ...inventario.equipo, vida: Math.max(50, jugador.vida), escudo: jugador.escudo };
     guardarNivel(n + 1, equipo);
+    guardarPartida('auto', { id: CAMPANA[n + 1].id, guardado: equipo, tiempo: 0, foto: null }); // por si cierras aquí
     hud.mostrarPantalla('NIVEL COMPLETADO', resumen, `Click para seguir: ${CAMPANA[n + 1].nombre}`);
     alSeguir = () => empezarNivel(n + 1, equipo);
   }
@@ -297,6 +349,23 @@ async function iniciar() {
       iniciarAudio();
       jugador.controles.lock();
     },
+    continuar: () => retomar(ranuraReciente()),
+    cargar: retomar,
+    guardar() {
+      guardar('rapida');
+      menu.abrir('pausa'); // para que se vea la hora nueva
+      menu.aviso('Partida guardada.');
+    },
+    reiniciar: reiniciarNivel,
+    partidas() {
+      const reciente = ranuraReciente(), n = nivelDe(leerPartida(reciente));
+      return {
+        enCampana: !!campana,
+        continuar: n < 0 ? null : `Nivel ${n + 1} · ${describir(reciente)}`,
+        rapida: describir('rapida'),
+        auto: describir('auto'),
+      };
+    },
     salir: volverAlMenu,
     async copiar() {
       try {
@@ -324,6 +393,19 @@ async function iniciar() {
     if (campana) hud.ocultarPantalla();
   }
   jugador.controles.addEventListener('lock', empezar);
+
+  // Guardar y cargar con el teclado (solo en la campaña)
+  addEventListener('keydown', (e) => {
+    if (!campana || (estado !== 'jugando' && estado !== 'muerto')) return;
+    if (e.code === 'F6' || e.code === 'F9') e.preventDefault(); // F6 llevaría a la barra de direcciones
+    if (e.repeat) return;
+    if (estado === 'jugando') {
+      if (e.code === 'F6') porGuardar = 'rapida';
+      else if (e.code === 'F9' && !cargar('rapida')) hud.aviso('No hay guardado rápido: pulsa F6');
+    } else if (e.code === 'F9') retomar('rapida');
+    else if (e.code === 'KeyA') retomar('auto');
+    else if (e.code === 'KeyR') reiniciarNivel();
+  });
   // Chrome exige esperar ~1 s tras Esc antes de volver a capturar el ratón
   document.addEventListener('pointerlockerror', () => {
     menu.aviso('El navegador no dejó capturar el ratón. Espera un segundo e inténtalo otra vez.');
@@ -359,7 +441,7 @@ async function iniciar() {
   // Solo en `npm run dev`: acceso desde la consola para depurar (window.juego)
   if (import.meta.env.DEV) {
     window.juego = {
-      ctx, entrada, armas, inventario, THREE, red, cargarMapa, MAPAS, CAMPANA, empezarNivel,
+      ctx, entrada, armas, inventario, THREE, red, cargarMapa, MAPAS, CAMPANA, empezarNivel, guardar, cargar,
       get estado() { return estado; },
       /** Juega sin bloquear el ratón (útil para pruebas automáticas). */
       jugarSinRaton: empezar,
@@ -383,6 +465,8 @@ async function iniciar() {
       objetos.actualizar(dt, ctx);
       if (campana) campana.tiempo += dt;
       mecanismos.actualizar(dt, ctx); // al final: puede acabar el nivel
+      if (porGuardar && estado === 'jugando' && jugador.vivo) guardar(porGuardar);
+      porGuardar = null;
     } else if (inventario.arma.activo) {
       inventario.arma.alGuardar(ctx); // en pausa, apaga el rayo láser
     }
