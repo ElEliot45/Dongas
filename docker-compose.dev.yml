@@ -1,0 +1,20 @@
+# Desarrollo local: el contenedor usa tu carpeta y, al guardar, el navegador se actualiza
+# solo en http://localhost:8787. Para que `docker compose up -d` lo use, pon en tu .env:
+#   COMPOSE_FILE=docker-compose.yml;docker-compose.dev.yml
+# No se llama docker-compose.override.yml a propósito: se cargaría también en el servidor.
+services:
+  dongas:
+    image: dongas-dev
+    build:
+      context: .
+      target: compilar # la etapa con vite instalado
+    command: node tools/dev-docker.mjs
+    ports: !override
+      - "127.0.0.1:8787:5173" # entras por Vite; él reenvía las partidas al servidor
+    volumes:
+      - .:/app
+      - /app/node_modules # los de la imagen (Linux), no los de Windows
+    environment:
+      PORT: 8787
+      CHOKIDAR_USEPOLLING: "true" # para que Vite vea los cambios de la carpeta de Windows
+      CHOKIDAR_INTERVAL: "300"

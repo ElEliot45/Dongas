@@ -104,6 +104,15 @@ Dongas/
 
 ## Servidor con Docker
 
+Para desarrollar sin reconstruir en cada cambio, añade a tu `.env` (solo en tu PC):
+
+```
+COMPOSE_FILE=docker-compose.yml;docker-compose.dev.yml
+```
+
+`docker compose up -d` montará la carpeta del repo con Vite: al guardar, el navegador se
+actualiza solo en http://localhost:8787. Los errores se ven con `docker compose logs -f dongas`.
+
 ```bash
 docker compose up -d --build   # http://localhost:8787
 docker compose down
