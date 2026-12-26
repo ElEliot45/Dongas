@@ -1,0 +1,36 @@
+# Se revisa cada pull request antes de que llegue a main (que es lo que se publica).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: # un push nuevo a la rama cancela la revisión anterior
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # la misma que el Dockerfile
+          cache: npm
+      - run: npm ci
+      - run: npm run prueba:mapas
+      - run: npm run prueba:duelo
+      - run: npm run prueba:coop
+      - run: npm run build
+      - name: Prueba de red (con el servidor encendido)
+        run: |
+          node servidor/index.js &
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-connrefused http://localhost:8787/estado
+          npm run prueba:red
+      - name: La imagen de Docker se construye
+        run: docker build .
