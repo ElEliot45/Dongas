@@ -13,6 +13,7 @@
 //   alMorirEnemigo(enemigo, autor)
 import { CONFIG } from '../config.js';
 import { TIPOS } from './tiposEnemigo.js';
+import { flotar, perseguirFlotando } from './flotante.js';
 
 export const CUADRO = { moverA: 0, moverB: 1, ataque: 2, dolor: 3, muerto: 4 };
 const azarEntre = ([a, b]) => a + Math.random() * (b - a);
@@ -21,10 +22,12 @@ const PROYECTIL = { disparo: 'plasma', cohete: 'cohete', rafaga: 'bala' };
 
 /** Lo que dispara un tipo de enemigo: opciones para Proyectiles.disparar() y su sonido. */
 export function proyectilDe({ ataque: a }) {
+  // con `dado`, el daño es danio × (1..dado), tirado en cada disparo
+  const danio = a.danio * (a.dado ? 1 + Math.floor(Math.random() * a.dado) : 1);
   return {
     sonido: SONIDO_ATAQUE[a.tipo],
     opciones: {
-      tipo: PROYECTIL[a.tipo], velocidad: a.velocidadProyectil, danio: a.danio, delJugador: false,
+      tipo: PROYECTIL[a.tipo], velocidad: a.velocidadProyectil, danio, delJugador: false,
       explosion: a.tipo === 'cohete' ? { radio: a.radioExplosion, danio: a.danio, autodanio: 1 } : null,
     },
   };
@@ -41,6 +44,15 @@ export class Cerebro {
     this.cuadro = CUADRO.moverA; // cuál de los 5 dibujos toca
     this.suelo = 0;   // altura lógica del suelo bajo sus pies
     this.vy = 0;
+    // solo voladores (ver flotante.js)
+    this.vueloY = null;          // altura sin el balanceo (null = todavía sin colocar)
+    this.subir = null;           // altura del desnivel que está remontando
+    this.dir = null;             // una de 8 direcciones
+    this.pasosRectos = 0;
+    this.relojPaso = 0;
+    this.reaccion = 8;           // pasos antes de poder disparar al despertar
+    this.devolver = false;       // le acaban de dar
+    this.acaboDeAtacar = false;
     this.estado = 'dormido';
     this.temporizador = 0;
     this.recarga = 0;
@@ -49,7 +61,7 @@ export class Cerebro {
     this.proximaVista = Math.random() * 0.2;
     this.anim = Math.random() * 10;
     this.destello = 0;
-    this.lado = Math.random() < 0.5 ? 1 : -1; // hacia dónde esquiva (centinela)
+    this.lado = Math.random() < 0.5 ? 1 : -1; // hacia dónde esquiva (apostados)
     this.rafaga = null;      // { quedan, t }: tiros pendientes de una ráfaga
     this.colocado = false;   // la primera vez se pone a la altura de su plataforma
   }
@@ -105,6 +117,7 @@ export class Cerebro {
     this.vida -= danio;
     if (!continuo || this.destello <= 0) this.destello = 0.1;
     this.despertar(ctx);
+    this.reaccion = 0;
     if (this.vida <= 0) {
       this.estado = 'muerto';
       this.cuadro = CUADRO.muerto;
@@ -116,7 +129,8 @@ export class Cerebro {
     const prob = continuo ? this.tipo.probDolor * Math.min(1, danio / 10) : this.tipo.probDolor;
     if (this.estado !== 'atacando' && this.estado !== 'dolor' && Math.random() < prob) {
       this.estado = 'dolor';
-      this.temporizador = 0.25;
+      this.temporizador = this.tipo.duracionDolor ?? 0.25;
+      this.devolver = true;
       this.rafaga = null; // el dolor interrumpe la ráfaga
     }
   }
@@ -129,7 +143,10 @@ export class Cerebro {
 
     if (!this.vivo) {
       // el dron cae al suelo; el bruto ya está en él
-      if (this.pos.y > this.suelo) this.pos.y = Math.max(this.suelo, this.pos.y - dt * 3);
+      if (this.pos.y > this.suelo) {
+        this.vy -= CONFIG.gravedad * dt;
+        this.pos.y = Math.max(this.suelo, this.pos.y + this.vy * dt);
+      }
       return;
     }
 
@@ -169,11 +186,11 @@ export class Cerebro {
         break;
 
       case 'persiguiendo':
-        if (this.puedeAtacar(dist)) {
-          this.estado = 'atacando';
-          // la ráfaga necesita más tiempo en la pose de ataque
-          this.temporizador = t.ataque.preparacion + 0.2 + (t.ataque.disparos ?? 1) * (t.ataque.intervalo ?? 0);
-          this.yaAtaco = false;
+        if (t.vuela) {
+          perseguirFlotando(this, dt, ctx);
+          this.cuadro = this.estado === 'atacando' ? CUADRO.ataque : Math.floor(this.anim * 6) % 2 ? CUADRO.moverB : CUADRO.moverA;
+        } else if (this.puedeAtacar(dist)) {
+          this.empezarAtaque();
           this.recarga = azarEntre(t.ataque.recarga);
         } else {
           this.moverse(dt, ctx, dist);
@@ -182,6 +199,14 @@ export class Cerebro {
     }
 
     this.fisicaVertical(dt, nivel);
+  }
+
+  empezarAtaque() {
+    const a = this.tipo.ataque;
+    this.estado = 'atacando';
+    // la ráfaga necesita más tiempo en la pose de ataque
+    this.temporizador = a.preparacion + 0.2 + (a.disparos ?? 1) * (a.intervalo ?? 0);
+    this.yaAtaco = false;
   }
 
   puedeAtacar(dist) {
@@ -195,6 +220,13 @@ export class Cerebro {
     const { objetivo } = this;
     const a = this.tipo.ataque;
     if (!objetivo) return;
+    // el volador muerde en vez de disparar si lo tienes encima (y a su altura)
+    const m = this.tipo.mordida;
+    if (m && dist < m.alcance && Math.abs(objetivo.pies + 0.45 - this.pos.y) < 0.8) {
+      ctx.sonido(this, 'garra');
+      objetivo.herir(m.danio, ctx);
+      return;
+    }
     if (a.tipo === 'cuerpo') {
       ctx.sonido(this, 'garra');
       if (dist < a.alcance + 0.35 && Math.abs(objetivo.suelo - this.suelo) < 0.6) objetivo.herir(a.danio, ctx);
@@ -207,7 +239,7 @@ export class Cerebro {
     // el cohete apunta a los pies: aunque falle por poco, la explosión alcanza;
     // el disparo, hacia el pecho. Los dos con algo de imprecisión
     if (a.tipo === 'cohete') this.dispararA(ctx, 0.25, 0.3);
-    else this.dispararA(ctx, 0.45, 0.4);
+    else this.dispararA(ctx, 0.45, this.tipo.vuela ? 0 : 0.4);
   }
 
   /** Lanza un proyectil hacia su objetivo (a `alturaObjetivo` sobre sus pies). */
@@ -247,8 +279,8 @@ export class Cerebro {
     if (!objetivo) return;
     if (t.apostado) return this.moverApostado(dt, ctx);
     // en línea recta solo si no hay una tarima en medio
-    const directo = this.ve && (t.vuela || (Math.abs(objetivo.suelo - this.suelo) < 0.3
-      && nivel.pasoLibre(this.pos.x, this.pos.z, objetivo.pos.x, objetivo.pos.z, this.suelo)));
+    const directo = this.ve && Math.abs(objetivo.suelo - this.suelo) < 0.3
+      && nivel.pasoLibre(this.pos.x, this.pos.z, objetivo.pos.x, objetivo.pos.z, this.suelo);
 
     // ¿hacia dónde? directo si lo ve, si no siguiendo el campo de flujo
     let ox, oz;
@@ -256,7 +288,7 @@ export class Cerebro {
       ox = objetivo.pos.x;
       oz = objetivo.pos.z;
     } else {
-      const sig = ctx.flujoDe(objetivo).siguiente(this.pos.x, this.pos.z, t.vuela);
+      const sig = ctx.flujoDe(objetivo).siguiente(this.pos.x, this.pos.z);
       if (!sig) return;
       ox = sig.x;
       oz = sig.z;
@@ -266,27 +298,16 @@ export class Cerebro {
     dx /= l;
     dz /= l;
 
-    // el centinela mantiene la distancia y se mueve de lado
-    if (t.distanciaPreferida && this.ve) {
-      if (dist < t.distanciaPreferida - 1.5) {
-        dx = -dx;
-        dz = -dz;
-      } else if (dist < t.distanciaPreferida + 1) {
-        [dx, dz] = [-dz * this.lado * 0.6, dx * this.lado * 0.6];
-      }
-    }
-
     // no pegarse al jugador
     if (dist < t.radio + CONFIG.jugador.radio + 0.1 && this.ve) return;
 
     const { x: ax, z: az } = this.pos;
     const paso = t.velocidad * dt;
-    nivel.mover(this.pos, dx * paso, dz * paso, t.radio, this.suelo, t.vuela);
+    nivel.mover(this.pos, dx * paso, dz * paso, t.radio, this.suelo);
     const movido = Math.hypot(this.pos.x - ax, this.pos.z - az);
     if (movido < paso * 0.2) this.lado *= -1; // atascado: cambia de lado
 
-    if (!t.vuela) this.cuadro = Math.floor(this.anim * 5) % 2 ? CUADRO.moverB : CUADRO.moverA;
-    else this.cuadro = Math.floor(this.anim * 6) % 2 ? CUADRO.moverB : CUADRO.moverA;
+    this.cuadro = Math.floor(this.anim * 5) % 2 ? CUADRO.moverB : CUADRO.moverA;
   }
 
   /**
@@ -324,11 +345,7 @@ export class Cerebro {
       this.colocado = true;
       if (!t.vuela) this.suelo = this.pos.y = nivel.altura(this.pos.x, this.pos.z, 99);
     }
-    if (t.vuela) {
-      this.suelo = nivel.altura(this.pos.x, this.pos.z, 99);
-      this.pos.y = Math.max(this.suelo, 0) + t.alturaVuelo + Math.sin(this.anim * 2.5) * 0.06;
-      return;
-    }
+    if (t.vuela) return flotar(this, dt, nivel);
     this.suelo = nivel.altura(this.pos.x, this.pos.z, this.suelo);
     if (this.pos.y > this.suelo) {
       this.vy -= CONFIG.gravedad * dt;

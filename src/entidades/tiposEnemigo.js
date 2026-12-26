@@ -2,25 +2,24 @@
 // su hoja de sprites (5 cuadros: mover A, mover B, ataque, dolor, muerto)
 // y una letra en mundo/nivel.js (ENEMIGOS).
 export const TIPOS = {
-  // Dron flotante: mantiene la distancia y dispara plasma rojo.
+  // Dron flotante: se comporta como un cacodemon (ver flotante.js).
   centinela: {
     textura: 'centinela',
     tamano: 0.9,         // lado del sprite en unidades
     radio: 0.3,          // radio de colisión
     golpe: [0.25, 0.8],  // franja vertical (sobre su base) donde recibe impactos
     vida: 30,
-    velocidad: 2.3,
+    velocidad: 1.45,
     vuela: true,
-    alturaVuelo: 0.45,
-    distanciaPreferida: 5,
-    probDolor: 0.7,
+    probDolor: 0.5,
+    duracionDolor: 0.34,
+    mordida: { alcance: 0.9, danio: 15 },
     ataque: {
       tipo: 'disparo',
-      alcance: 11,
-      preparacion: 0.45,
-      recarga: [1.4, 2.6],
+      alcance: 14,
+      preparacion: 0.29,
       danio: 8,
-      velocidadProyectil: 8,
+      velocidadProyectil: 5.5,
     },
   },
 
