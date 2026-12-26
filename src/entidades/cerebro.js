@@ -279,19 +279,21 @@ export class Cerebro {
     if (!objetivo) return;
     if (t.apostado) return this.moverApostado(dt, ctx);
     // en línea recta solo si no hay una tarima en medio
-    const directo = this.ve && Math.abs(objetivo.suelo - this.suelo) < 0.3
-      && nivel.pasoLibre(this.pos.x, this.pos.z, objetivo.pos.x, objetivo.pos.z, this.suelo);
+    const recta = this.ve && Math.abs(objetivo.suelo - this.suelo) < 0.3
+      && nivel.recorrer(this.pos.x, this.pos.z, objetivo.pos.x, objetivo.pos.z, this.suelo);
+    const directo = recta && !recta.cae;
 
     // ¿hacia dónde? directo si lo ve, si no siguiendo el campo de flujo
-    let ox, oz;
+    let ox, oz, tirarse = false;
     if (directo) {
       ox = objetivo.pos.x;
       oz = objetivo.pos.z;
     } else {
-      const sig = ctx.flujoDe(objetivo).siguiente(this.pos.x, this.pos.z);
+      const sig = ctx.flujoDe(objetivo).siguiente(this.pos.x, this.pos.z, false, this.suelo);
       if (!sig) return;
       ox = sig.x;
       oz = sig.z;
+      tirarse = !!sig.cae;
     }
     let dx = ox - this.pos.x, dz = oz - this.pos.z;
     const l = Math.hypot(dx, dz) || 1;
@@ -303,7 +305,8 @@ export class Cerebro {
 
     const { x: ax, z: az } = this.pos;
     const paso = t.velocidad * dt;
-    nivel.mover(this.pos, dx * paso, dz * paso, t.radio, this.suelo);
+    if (tirarse) nivel.mover(this.pos, dx * paso, dz * paso, t.radio, this.suelo);
+    else nivel.moverSinCaer(this.pos, dx * paso, dz * paso, t.radio, this.suelo);
     const movido = Math.hypot(this.pos.x - ax, this.pos.z - az);
     if (movido < paso * 0.2) this.lado *= -1; // atascado: cambia de lado
 
@@ -357,6 +360,12 @@ export class Cerebro {
   }
 }
 
+// los empujones tampoco tiran a nadie por un borde
+function apartar(nivel, { pos, tipo, suelo }, dx, dz) {
+  if (tipo.vuela) nivel.mover(pos, dx, dz, tipo.radio, suelo, true);
+  else nivel.moverSinCaer(pos, dx, dz, tipo.radio, suelo);
+}
+
 /** Empuja a los enemigos para que no se amontonen en el mismo punto. */
 export function separarEnemigos(enemigos, nivel) {
   for (let i = 0; i < enemigos.length; i++) {
@@ -370,8 +379,8 @@ export function separarEnemigos(enemigos, nivel) {
       const min = a.tipo.radio + b.tipo.radio;
       if (d >= min || d === 0) continue;
       const empuje = (min - d) / 2 / d;
-      nivel.mover(a.pos, -dx * empuje, -dz * empuje, a.tipo.radio, a.suelo, a.tipo.vuela);
-      nivel.mover(b.pos, dx * empuje, dz * empuje, b.tipo.radio, b.suelo, b.tipo.vuela);
+      apartar(nivel, a, -dx * empuje, -dz * empuje);
+      apartar(nivel, b, dx * empuje, dz * empuje);
     }
   }
 }

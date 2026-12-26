@@ -459,7 +459,7 @@ async function iniciar() {
         jugador.actualizar(dt, entrada, nivel, sfx);
         inventario.actualizar(dt, entrada, ctx);
       } else jugador.caer(dt); // esperando a reaparecer
-      flujo.actualizar(jugador.pos.x, jugador.pos.z);
+      flujo.actualizar(jugador.pos.x, jugador.pos.z, jugador.suelo);
       for (const e of enemigos) e.actualizar(dt, ctx);
       separarEnemigos(enemigos, nivel);
       objetos.actualizar(dt, ctx);

@@ -1,41 +1,63 @@
-// Campo de flujo: un BFS desde la casilla del jugador. Cada enemigo solo tiene
-// que moverse hacia la casilla vecina con menor distancia. Se recalcula cuando
-// el jugador cambia de casilla (el mapa es pequeño, es muy barato).
-// Hay dos: uno para quien vuela y otro para quien anda, que rodea las tarimas y
-// las cajas y sube por las escaleras.
+// Campo de flujo: las distancias hasta el jugador, calculadas desde donde está. Cada
+// enemigo solo tiene que ir al vecino con menor distancia. Se recalcula cuando el
+// jugador cambia de sitio (el mapa es pequeño, es muy barato).
+// Hay dos: uno plano para quien vuela y otro para quien anda. Este último no va por
+// casillas sino por "pisos": una casilla con puente tiene dos (debajo y encima).
+// Tirarse por un borde cuesta tanto que solo se elige si no hay otro camino.
+import { CONFIG } from '../config.js';
+
 const LADOS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const VECINOS = [...LADOS, [1, 1], [1, -1], [-1, 1], [-1, -1]];
-const OPUESTO = [1, 0, 3, 2]; // índice en LADOS del sentido contrario
 
-const CUERPO = 0.36; // medio ancho del más grande (el Bruto), con un poco de holgura
+const CUERPO = 0.36;     // medio ancho del más grande (el Bruto), con un poco de holgura
+const CAIDA = 1000;      // coste de tirarse, frente a 1 de un paso
 
 export class CampoDeFlujo {
-  /** @param otro  un campo del mismo nivel: comparte sus pasos, que cuestan de calcular */
+  /** @param otro  un campo del mismo nivel: comparte su mapa de pisos, que cuesta de calcular */
   constructor(nivel, otro = null) {
     this.nivel = nivel;
     const { ancho, alto } = nivel;
     this.volando = new Int32Array(ancho * alto).fill(-1);
-    this.andando = new Int32Array(ancho * alto).fill(-1);
-    this.objetivo = -1;
-    // pasos[casilla]: un bit por lado al que se puede pasar andando (solo cambia al abrir puertas)
-    this.pasos = otro?.pasos ?? new Uint8Array(ancho * alto);
-    if (otro) return;
-    for (let z = 0; z < alto; z++) for (let x = 0; x < ancho; x++) this.medirPasos(x, z);
+    this.objetivo = '';
+    this.grafo = otro?.grafo ?? {};
+    if (!otro) this.medir();
   }
 
-  medirPasos(x, z) {
-    if (!this.libre(x, z)) return;
-    let bits = 0;
-    LADOS.forEach(([dx, dz], i) => {
-      if (this.libre(x + dx, z + dz) && this.cabe(x, z, x + dx, z + dz)) bits |= 1 << i;
-    });
-    this.pasos[z * this.nivel.ancho + x] = bits;
+  /** Los pisos de cada casilla y a cuáles se puede pasar desde cada uno (solo cambia al abrir puertas). */
+  medir() {
+    const { ancho, alto } = this.nivel;
+    const casillas = [], pisos = [];
+    for (let z = 0; z < alto; z++) for (let x = 0; x < ancho; x++) {
+      if (!this.libre(x, z)) continue;
+      const bajo = this.nivel.altura(x, z, 0), arriba = this.nivel.altura(x, z, 99);
+      const alturas = arriba - bajo > CONFIG.alturaPaso ? [bajo, arriba] : [bajo];
+      casillas[z * ancho + x] = alturas.map((h) => pisos.push({ x, z, h, salidas: [], entradas: [] }) - 1);
+    }
+    Object.assign(this.grafo, { casillas, pisos });
+    pisos.forEach((p, n) => LADOS.forEach(([dx, dz]) => {
+      const paso = this.cabe(p.x, p.z, p.x + dx, p.z + dz, p.h);
+      if (!paso) return;
+      const m = this.piso(p.x + dx, p.z + dz, paso.h);
+      if (m === -1) return;
+      const salida = { dx, dz, m, cae: paso.cae };
+      p.salidas.push(salida);
+      pisos[m].entradas.push({ n, coste: paso.cae ? CAIDA : 1 });
+    }));
   }
 
-  /** Se abrió una puerta: vuelve a medir sus casillas [x, z] y las de alrededor. */
-  refrescar(celdas) {
-    for (const [x, z] of celdas) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.medirPasos(x + dx, z + dz);
-    this.objetivo = -1; // que el próximo actualizar() busque otra vez los caminos
+  /** El piso de la casilla más parecido a la altura `h`, o -1 si es pared. */
+  piso(x, z, h) {
+    let mejor = -1;
+    for (const n of this.grafo.casillas[z * this.nivel.ancho + x] ?? []) {
+      if (mejor === -1 || Math.abs(this.grafo.pisos[n].h - h) < Math.abs(this.grafo.pisos[mejor].h - h)) mejor = n;
+    }
+    return mejor;
+  }
+
+  /** Se abrió una puerta: vuelve a medir. */
+  refrescar() {
+    this.medir();
+    this.objetivo = ''; // que el próximo actualizar() busque otra vez los caminos
   }
 
   libre(x, z) {
@@ -43,69 +65,115 @@ export class CampoDeFlujo {
   }
 
   /** Paso andando entre dos casillas contando el ancho del cuerpo: el centro y los dos costados. */
-  cabe(ax, az, bx, bz) {
+  cabe(ax, az, bx, bz, h) {
+    if (!this.libre(bx, bz)) return null;
     const l = Math.hypot(bx - ax, bz - az), ox = (-(bz - az) / l) * CUERPO, oz = ((bx - ax) / l) * CUERPO;
-    return [-1, 0, 1].every((k) => this.nivel.pasoLibre(ax + ox * k, az + oz * k, bx + ox * k, bz + oz * k));
+    let centro = null;
+    for (const k of [0, -1, 1]) {
+      const x = ax + ox * k, z = az + oz * k;
+      const r = this.nivel.recorrer(x, z, bx + ox * k, bz + oz * k, this.nivel.altura(x, z, h));
+      if (!r) return null;
+      centro ??= r;
+    }
+    return centro;
   }
 
-  /** ¿Se puede ir andando de (x, z) a la casilla del lado i? */
-  sePasa(x, z, i) {
-    return (this.pasos[z * this.nivel.ancho + x] >> i) & 1;
+  /** @param h  altura del suelo que pisa el jugador: decide si está sobre el puente o debajo */
+  actualizar(px, pz, h = 0) {
+    const x = Math.round(px), z = Math.round(pz);
+    const destino = this.piso(x, z, h);
+    const clave = `${x},${z},${destino}`;
+    if (clave === this.objetivo) return;
+    this.objetivo = clave;
+    this.expandirVolando(x, z);
+    this.expandirAndando(destino);
   }
 
-  actualizar(px, pz) {
-    const ox = Math.round(px), oz = Math.round(pz);
-    const indice = oz * this.nivel.ancho + ox;
-    if (indice === this.objetivo) return;
-    this.objetivo = indice;
-    this.expandir(this.volando, indice, () => true);
-    // se expande desde el jugador, así que el paso que importa es el de vuelta: vecina → actual
-    this.expandir(this.andando, indice, (nx, nz, i) => this.sePasa(nx, nz, OPUESTO[i]));
-  }
-
-  expandir(campo, indice, puede) {
+  expandirVolando(x, z) {
     const { ancho } = this.nivel;
-    const dist = campo.fill(-1);
-    const cola = [indice];
-    dist[indice] = 0;
+    const dist = this.volando.fill(-1);
+    const cola = [z * ancho + x];
+    dist[cola[0]] = 0;
     for (let c = 0; c < cola.length; c++) {
       const actual = cola[c];
-      const x = actual % ancho, z = Math.floor(actual / ancho);
-      LADOS.forEach(([dx, dz], i) => {
-        const nx = x + dx, nz = z + dz, ni = nz * ancho + nx;
-        if (!this.libre(nx, nz) || dist[ni] !== -1 || !puede(nx, nz, i)) return;
+      for (const [dx, dz] of LADOS) {
+        const nx = actual % ancho + dx, nz = Math.floor(actual / ancho) + dz, ni = nz * ancho + nx;
+        if (!this.libre(nx, nz) || dist[ni] !== -1) continue;
         dist[ni] = dist[actual] + 1;
         cola.push(ni);
-      });
+      }
     }
   }
 
-  /** Centro de la siguiente casilla hacia el jugador, o null si no hay camino. */
-  siguiente(x, z, vuela = false) {
+  /** Desde el destino hacia atrás. Con costes distintos, un piso se revisa si aparece algo mejor. */
+  expandirAndando(destino) {
+    const { pisos } = this.grafo;
+    const dist = this.andando = new Array(pisos.length).fill(Infinity);
+    if (destino === -1) return;
+    dist[destino] = 0;
+    const cola = [destino];
+    for (let c = 0; c < cola.length; c++) {
+      for (const { n, coste } of pisos[cola[c]].entradas) {
+        if (dist[cola[c]] + coste >= dist[n]) continue;
+        dist[n] = dist[cola[c]] + coste;
+        cola.push(n);
+      }
+    }
+  }
+
+  /**
+   * Siguiente punto hacia el jugador, o null si no hay camino. `h` es el suelo que
+   * pisa quien pregunta; `cae` avisa de que para seguir hay que tirarse.
+   */
+  siguiente(x, z, vuela = false, h = 0) {
+    const cx = Math.round(x), cz = Math.round(z);
+    if (!vuela) {
+      const n = this.piso(cx, cz, h);
+      // si andando no se llega (estás subido a una caja), al menos se acerca
+      if (n !== -1 && this.andando[n] !== Infinity) return this.siguienteAndando(x, z, n, h);
+    }
     const { ancho } = this.nivel;
-    const cx = Math.round(x), cz = Math.round(z), aqui = cz * ancho + cx;
-    // si andando no se llega (estás subido a una caja), al menos se acerca
-    const anda = !vuela && this.andando[aqui] !== -1;
-    const campo = anda ? this.andando : this.volando;
-    const pasa = (dx, dz) => (anda
-      ? this.sePasa(cx, cz, LADOS.findIndex(([lx, lz]) => lx === dx && lz === dz))
-      : this.libre(cx + dx, cz + dz));
-    let mejor = campo[aqui];
+    let mejor = this.volando[cz * ancho + cx], res = null;
     if (mejor === -1) return null;
-    let res = null;
     for (const [dx, dz] of VECINOS) {
       const nx = cx + dx, nz = cz + dz;
       if (!this.libre(nx, nz)) continue;
-      if (dx && dz) { // en diagonal, no cortar esquinas
-        if (!pasa(dx, 0) || !pasa(0, dz)) continue;
-        if (anda && !this.cabe(cx, cz, nx, nz)) continue;
-      } else if (!pasa(dx, dz)) continue;
-      const d = campo[nz * ancho + nx];
+      if (dx && dz && !(this.libre(cx + dx, cz) && this.libre(cx, cz + dz))) continue; // no cortar esquinas
+      const d = this.volando[nz * ancho + nx];
       if (d !== -1 && d < mejor) {
         mejor = d;
         res = { x: nx, z: nz };
       }
     }
+    return res;
+  }
+
+  siguienteAndando(x, z, n, h) {
+    const { pisos } = this.grafo, dist = this.andando;
+    const p = pisos[n];
+    // paso llano desde el piso m hacia un lado
+    const llano = (m, dx, dz) => pisos[m]?.salidas.find((s) => s.dx === dx && s.dz === dz && !s.cae);
+    let res = null;
+    for (const [dx, dz] of VECINOS) {
+      let m, cae = false;
+      if (dx && dz) { // en diagonal: solo si se llega igual por los dos rodeos y sin caerse
+        const a = llano(n, dx, 0), b = llano(n, 0, dz);
+        const porA = a && llano(a.m, 0, dz), porB = b && llano(b.m, dx, 0);
+        if (!porA || porB?.m !== porA.m || !this.cabe(p.x, p.z, p.x + dx, p.z + dz, p.h)) continue;
+        m = porA.m;
+      } else {
+        const s = p.salidas.find((o) => o.dx === dx && o.dz === dz);
+        if (!s) continue;
+        ({ m, cae } = s);
+      }
+      // contando lo que cuesta el paso: así no se tira donde hay una escalera
+      const total = dist[m] + (cae ? CAIDA : dx && dz ? 2 : 1);
+      if (total > dist[n] || (res && total - (dx && dz ? 0.5 : 0) >= res.total)) continue;
+      res = { x: pisos[m].x, z: pisos[m].z, cae, total: total - (dx && dz ? 0.5 : 0) };
+    }
+    if (!res) return null;
+    // si desde donde está la recta asoma por un borde, primero vuelve al centro de su casilla
+    if (!res.cae && this.nivel.recorrer(x, z, res.x, res.z, h)?.cae) return { x: p.x, z: p.z, cae: false };
     return res;
   }
 }

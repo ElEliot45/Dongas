@@ -106,7 +106,7 @@ export class Coop extends Partida {
       c.suelo = this.nivel.altura(c.pos.x, c.pos.z, c.pos.y);
       c.flujo ??= new CampoDeFlujo(this.nivel, this.campo);
       this.campo ??= c.flujo;
-      c.flujo.actualizar(c.pos.x, c.pos.z);
+      c.flujo.actualizar(c.pos.x, c.pos.z, c.suelo);
     }
     const pasos = Math.max(1, Math.round(dt / PASO_S));
     for (let n = 0; n < pasos; n++) {
