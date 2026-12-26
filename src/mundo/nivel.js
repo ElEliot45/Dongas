@@ -165,20 +165,46 @@ export class Nivel {
   }
 
   /**
-   * ¿Se puede ir andando en línea recta de a a b? Falla si hay una pared o un
-   * desnivel que no se sube sin saltar (tarimas, cajas); bajar siempre se puede.
+   * Recorre a pie la recta de a a b empezando a la altura `h`. Devuelve null si hay
+   * una pared o un desnivel que no se sube sin saltar (tarimas, cajas); si no,
+   * { h: altura al llegar, cae: si por el camino hay que tirarse por un borde }.
    */
-  pasoLibre(ax, az, bx, bz, h = this.altura(ax, az)) {
+  recorrer(ax, az, bx, bz, h = this.altura(ax, az)) {
     const pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.12));
+    let cae = false;
     for (let i = 1; i <= pasos; i++) {
       // el pelo de más evita caer justo en el borde de una pieza, donde la altura es ambigua
       const t = i / pasos, x = ax + (bx - ax) * t + 0.001, z = az + (bz - az) * t + 0.001;
-      if (this.esSolido(x, z)) return false;
+      if (this.esSolido(x, z)) return null;
       const nueva = this.altura(x, z, h);
-      if (nueva - h > CONFIG.alturaPaso + 1e-6) return false;
+      if (nueva - h > CONFIG.alturaPaso + 1e-6) return null;
+      if (h - nueva > CONFIG.alturaPaso + 1e-6) cae = true;
       h = nueva;
     }
-    return true;
+    return { h, cae };
+  }
+
+  /**
+   * Como `mover`, para quien anda y no quiere tirarse: se desliza junto al borde.
+   * Va en trocitos, subiendo `h` en cada uno: si no, quien es ancho se atasca en una
+   * escalera empinada (sus esquinas tocan dos escalones antes de que su centro suba).
+   */
+  moverSinCaer(pos, dx, dz, r, h) {
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.01));
+    for (let i = 0; i < n; i++) {
+      // en la dirección pedida y, si ahí se caería, solo en x o solo en z
+      for (const [ex, ez] of [[dx, dz], [dx, 0], [0, dz]]) {
+        const { x, z } = pos;
+        this.mover(pos, ex / n, ez / n, r, h);
+        const nueva = this.altura(pos.x, pos.z, h);
+        if (h - nueva <= CONFIG.alturaPaso + 1e-6) {
+          h = nueva;
+          break;
+        }
+        pos.x = x;
+        pos.z = z;
+      }
+    }
   }
 
   /** Línea de visión entre dos puntos del plano (solo paredes). */
