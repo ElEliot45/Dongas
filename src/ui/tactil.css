@@ -1,0 +1,131 @@
+/* Controles táctiles: solo se carga en móviles (ver tactil.js) */
+#tactil {
+  position: fixed;
+  inset: 0 0 56px; /* la barra de abajo queda libre: sus armas se tocan */
+  z-index: 5;
+  display: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.jugando #tactil {
+  display: block;
+}
+
+#tactil button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--lado);
+  height: var(--lado);
+  padding: 0;
+  border: 2px solid rgba(95, 212, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(8, 12, 22, 0.4);
+  color: rgba(223, 232, 245, 0.85);
+  font: bold calc(var(--lado) * 0.42) var(--fuente);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#tactil button.pulsado {
+  border-color: var(--naranja);
+  background: rgba(255, 154, 60, 0.4);
+}
+
+#tactil [data-boton='disparar'] {
+  --lado: 84px;
+  right: calc(28px + env(safe-area-inset-right));
+  bottom: 26px;
+  border-color: rgba(255, 154, 60, 0.75);
+}
+
+#tactil [data-boton='especial'] {
+  --lado: 60px;
+  right: calc(126px + env(safe-area-inset-right));
+  bottom: 14px;
+}
+
+#tactil [data-boton='saltar'] {
+  --lado: 60px;
+  right: calc(118px + env(safe-area-inset-right));
+  bottom: 86px;
+}
+
+#tactil [data-boton='cambiar'] {
+  --lado: 52px;
+  right: calc(28px + env(safe-area-inset-right));
+  bottom: 122px;
+}
+
+#tactil [data-boton='pausa'],
+#tactil [data-boton='puntos'] {
+  --lado: 44px;
+  top: 12px;
+  left: calc(14px + env(safe-area-inset-left));
+}
+
+#tactil [data-boton='puntos'] {
+  left: calc(68px + env(safe-area-inset-left));
+}
+
+#tactil .palanca {
+  position: absolute;
+  width: 104px;
+  height: 104px;
+  border: 2px solid rgba(95, 212, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(8, 12, 22, 0.3);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+#tactil .palanca[hidden] {
+  display: none;
+}
+
+#tactil .palanca i {
+  position: absolute;
+  inset: 28px;
+  border-radius: 50%;
+  background: rgba(95, 212, 255, 0.6);
+}
+
+#tactil .palanca.corre {
+  border-color: var(--naranja);
+}
+
+#tactil .palanca.corre i {
+  background: var(--naranja);
+}
+
+#tactil .girar {
+  display: none;
+  position: absolute;
+  top: 34%;
+  width: 100%;
+  margin: 0;
+  color: var(--naranja);
+  text-align: center;
+  pointer-events: none;
+}
+
+@media (orientation: portrait) {
+  #tactil .girar {
+    display: block;
+  }
+}
+
+/* El resto de la interfaz, donde los dedos la necesitan */
+.tactil.jugando #hud .ranura {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.tactil #hud .pantalla p {
+  line-height: 2.6;
+}
+
+.tactil #hud .pantalla kbd {
+  padding: 8px 16px;
+}

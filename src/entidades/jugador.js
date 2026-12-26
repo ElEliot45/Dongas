@@ -93,7 +93,7 @@ export class Jugador {
     let f = entrada.adelante - entrada.atras;
     let s = entrada.derecha - entrada.izquierda;
     const l = Math.hypot(f, s);
-    if (l > 0) {
+    if (l > 1) { // en diagonal no va más rápido; con la palanca a medias, va más despacio
       f /= l;
       s /= l;
     }

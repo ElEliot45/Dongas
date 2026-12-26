@@ -394,6 +394,13 @@ async function iniciar() {
   }
   jugador.controles.addEventListener('lock', empezar);
 
+  // Solo si lo principal es el dedo: un portátil con pantalla táctil sigue con el ratón.
+  // Va en un archivo aparte que en el ordenador ni se descarga.
+  if (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches) {
+    const { activarTactil } = await import('./ui/tactil.js');
+    activarTactil({ entrada, camara, controles: jugador.controles, enSala: !!red });
+  }
+
   // Guardar y cargar con el teclado (solo en la campaña)
   addEventListener('keydown', (e) => {
     if (!campana || (estado !== 'jugando' && estado !== 'muerto')) return;

@@ -1,4 +1,4 @@
-// Estado del teclado y el ratón.
+// Estado del teclado y el ratón (en móviles, ui/tactil.js escribe aquí lo mismo).
 export class Entrada {
   constructor() {
     this.teclas = {};
@@ -7,6 +7,7 @@ export class Entrada {
     this.disparando = false;
     this.especial = false;        // click derecho mantenido
     this.especialPulsado = false; // click derecho pulsado en ESTE frame
+    this.palanca = null;          // la táctil: { x, y, correr } con x, y de -1 a 1 (y > 0 = adelante)
 
     addEventListener('keydown', (e) => {
       this.teclas[e.code] = true;
@@ -27,11 +28,11 @@ export class Entrada {
     });
   }
 
-  get adelante() { return this.teclas.KeyW || this.teclas.ArrowUp ? 1 : 0; }
-  get atras() { return this.teclas.KeyS || this.teclas.ArrowDown ? 1 : 0; }
-  get izquierda() { return this.teclas.KeyA || this.teclas.ArrowLeft ? 1 : 0; }
-  get derecha() { return this.teclas.KeyD || this.teclas.ArrowRight ? 1 : 0; }
-  get corriendo() { return !!(this.teclas.ShiftLeft || this.teclas.ShiftRight); }
+  get adelante() { return this.teclas.KeyW || this.teclas.ArrowUp ? 1 : Math.max(0, this.palanca?.y ?? 0); }
+  get atras() { return this.teclas.KeyS || this.teclas.ArrowDown ? 1 : Math.max(0, -(this.palanca?.y ?? 0)); }
+  get izquierda() { return this.teclas.KeyA || this.teclas.ArrowLeft ? 1 : Math.max(0, -(this.palanca?.x ?? 0)); }
+  get derecha() { return this.teclas.KeyD || this.teclas.ArrowRight ? 1 : Math.max(0, this.palanca?.x ?? 0); }
+  get corriendo() { return !!(this.teclas.ShiftLeft || this.teclas.ShiftRight || this.palanca?.correr); }
 
   /** ¿Se acaba de pulsar en este frame? (solo una vez aunque la mantengas) */
   fuePulsada(codigo) { return this.pulsadas.has(codigo); }
